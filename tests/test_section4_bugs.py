@@ -1,5 +1,5 @@
-"""One test for each bug in section 4 of ETHERCS_PLAN.md. All of them failed on commit 5020c36 (checked at commit bcd285b,
-before the code moved into the ethercs package)."""
+"""One test for each bug in section 4 of ETHERCS_PLAN.md. All of them failed on commit 5020c36,
+checked at commit bcd285b before the code moved into the ethercs package."""
 import time
 import unittest
 from unittest.mock import patch

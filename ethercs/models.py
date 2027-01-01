@@ -53,7 +53,8 @@ class Asset(db.Model):
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     name = db.Column(db.String(255), unique=True, index=True, nullable=False)
     type = db.Column(Enum
-        ('Skin', 'Case', 'Sticker', 'Agent', 'Music Kit', 'Tool', 'Patch', 'Graffiti', 'Pass', 'Collectible', 'Charm', 'Gift', 'Key', 'Highlight', name='type'),
+        ('Skin', 'Case', 'Sticker', 'Agent', 'Music Kit', 'Tool', 'Patch', 'Graffiti', 'Pass', 'Collectible', 'Charm', 'Gift',
+         'Key', 'Highlight', name='type'),
         nullable=False)
     category = db.Column(Enum
         ('Normal', 'Souvenir', 'StatTrak', 'Star','StarStatTrak', name='category'),
@@ -64,7 +65,8 @@ class Asset(db.Model):
     weapon_type = db.Column(db.String(64), nullable=True)
     skin = db.Column(db.String(64), nullable=True)
     exterior = db.Column(
-        Enum('Factory New', 'Minimal Wear', 'Field-Tested', 'Well-Worn','Battle-Scarred', 'Not Painted', name='exterior'),
+        Enum('Factory New', 'Minimal Wear', 'Field-Tested', 'Well-Worn',
+             'Battle-Scarred', 'Not Painted', name='exterior'),
         nullable=True)
     collection = db.Column(db.String(128), default=None, nullable=True)
     team = db.Column(

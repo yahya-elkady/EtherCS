@@ -16,9 +16,9 @@ logging.basicConfig(handlers=[logging.NullHandler()]) # keep test output out of 
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ethercs import create_app
-from ethercs.crypto import encrypt
-from ethercs.models import Asset, Listing, Transaction, User, db
+from ethercs import create_app  # noqa: E402
+from ethercs.crypto import encrypt  # noqa: E402
+from ethercs.models import Asset, Listing, Transaction, User, db  # noqa: E402
 
 app = create_app("test")
 
