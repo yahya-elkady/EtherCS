@@ -6,7 +6,7 @@ Order: 1, 2, 3, 6, 7, 8, 9, 10, 11. Steps 4, 5 and 12 wait for your go-ahead.
 | Step | State | Branch |
 |---|---|---|
 | 1. Close the holes | Done (one bullet held, question 1) | `step-1-close-holes` |
-| 2. Foundation | Built; CI has not run (nothing is pushed) | `step-2-foundation` |
+| 2. Foundation | Built; no CI run has appeared | `step-2-foundation` |
 | 3. Order state machine | Done | `step-3-order-states` |
 | 6. Prove the trade | Next | – |
 | 7, 8, 9, 10, 11 | Not started | – |
@@ -62,7 +62,7 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 
 **Tests:** 37 passed, ruff clean. The baseline was applied, checked, downgraded and reapplied on a scratch MySQL. `docker compose up` served the market with four sample items. The old-code comparison for Step 1 no longer runs against the new layout; it was checked at `bcd285b`.
 
-**Not met yet:** "every push runs the tests" needs a push. The workflow is in `.github/workflows/ci.yml`.
+**Not met yet:** "every push runs the tests". The branches are pushed, but GitHub showed no workflow run. Check the repository's Actions tab and enable Actions if it is off. The workflow is in `.github/workflows/ci.yml`.
 
 **Changes on your machine**
 - The old migration files, including 8 that were never in git, are in `..\old_migrations`.
