@@ -10,6 +10,7 @@ from ethercs.orders import machine as m
 from ethercs.orders import service
 from ethercs.orders.queries import (
     build_trade_payload,
+    extension_status,
     get_order_by_offer_id,
     get_pending_trades_by_user,
     get_purchases_by_user_id,
@@ -105,17 +106,9 @@ def accept_trade(order_id):
     return jsonify(success=True), 200
 
 
-@bp.route("/api/send-trade-response", methods=['POST'])
-@authorization_required
-def send_trade_response():
-    data = request.get_json(silent=True) or {}
-
-    order_id = str(data.get("transaction_id", ""))
-    trade_offer_id = str(data.get("trade_offer_id", ""))
-
-    if data.get("status") != "success":
-        return jsonify(success=False, message="Steam did not accept the trade offer"), 400
-
+def _record_offer(order_id, trade_offer_id):
+    """The seller says which offer they sent. The order moves on only if Steam confirms it."""
+    order_id, trade_offer_id = str(order_id), str(trade_offer_id)
     if not re.fullmatch(r"\d{1,10}", order_id) or not re.fullmatch(r"\d{1,19}", trade_offer_id):
         return jsonify(success=False, message="Missing or invalid data"), 400
 
@@ -125,9 +118,32 @@ def send_trade_response():
     if not service.record_offer(int(order_id), int(trade_offer_id)):
         return jsonify(success=False, message="This sale is not waiting for an offer"), 409
 
-    # The order moves on only if Steam confirms the offer
     service.check_steam(int(order_id))
     return jsonify(success=True), 200
+
+
+@bp.route("/api/send-trade-response", methods=['POST'])
+@authorization_required
+def send_trade_response():
+    """From the My Sales page, for an offer sent by hand."""
+    data = request.get_json(silent=True) or {}
+    if data.get("status") != "success":
+        return jsonify(success=False, message="Steam did not accept the trade offer"), 400
+    return _record_offer(data.get("transaction_id", ""), data.get("trade_offer_id", ""))
+
+
+@bp.route("/api/me/trade-sent", methods=['POST'])
+@authorization_required
+def trade_sent():
+    """From the extension, right after it sent the offer."""
+    data = request.get_json(silent=True) or {}
+    return _record_offer(data.get("order_id", ""), data.get("trade_offer_id", ""))
+
+
+@bp.route("/api/me/extension-status", methods=['GET'])
+@authorization_required
+def get_extension_status():
+    return jsonify(success=True, **extension_status(session.get("user_id")))
 
 
 @bp.route("/api/report-problem/<int:order_id>", methods=['POST'])

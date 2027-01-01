@@ -9,7 +9,8 @@ Order: 1, 2, 3, 6, 7, 8, 9, 10, 11. Steps 4, 5 and 12 wait for your go-ahead.
 | 2. Foundation | Built; no CI run has appeared | `step-2-foundation` |
 | 3. Order state machine | Done | `step-3-order-states` |
 | 6. Prove the trade | Stage 1 built; needs two Steam test accounts | `step-6-prove-trade` |
-| 7, 8, 9, 10, 11 | Not started | – |
+| 7. Extension and seller flow | Built; needs a browser test with real accounts and store releases | `step-7-rebuild` (both repos) |
+| 8, 9, 10, 11 | Not started | – |
 
 Each step's branch is pushed to `origin` when the step ends (asked on 31 December 2026). Nothing is merged. Each step's branch starts from the previous step's branch.
 
@@ -109,6 +110,24 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 - Run a sale, decline, expiry and day-6 reversal with two real accounts. Check that a reversed trade really shows status 12, and whether a protected item appears in the buyer's public inventory.
 - Stages 2 (TLSNotary) and 3 (independent verifiers) are not built. The plan allows stage 1 on testnet only, so they block real money.
 - Matching float and seed on the delivered item follows Step 8.
+
+## Step 7: extension (31 December 2026)
+
+**Changed**
+- The page can only name an order. The extension fetches it from EtherCS, shows item and buyer in its own window, fetches it again on Send and sends exactly one item.
+- The three section 4 bugs are fixed, the Steam access token is kept in memory and never logged, and messages are accepted only from the site.
+- Popup with order status; buyers are warned if an incoming offer does not match.
+- `node scripts/build.mjs` makes HTTPS-only Chrome and Firefox builds.
+- Sellers can send by hand (phone, no extension) and paste the offer number. Steam still has to confirm it.
+
+**Tests:** 66 server tests and 6 extension tests passed.
+
+**Not done, needs you**
+- Reload the unpacked extension and complete one real sale. Check that the extension's requests carry your EtherCS login.
+- Chrome Web Store and Firefox Add-ons releases need your developer accounts. Then set `EXTENSION_ID`.
+- The Firefox build has not been run in Firefox.
+- "A seller completes a sale without reading instructions" needs a real person.
+- Your own uncommitted line in the extension's `background.js` is still uncommitted.
 
 ## Questions for you
 

@@ -228,6 +228,45 @@ class ProveTheTrade(AppTestCase):
         self.assertIn(b"Frozen", self.get(self.buyer, "/my-purchases").data)
 
 
+class ExtensionEndpoints(AppTestCase):
+    """Step 7: what the extension may ask and do."""
+    ORIGIN = "chrome-extension://knfiljkpnoalgndfebfmninnafckckbf"
+
+    def report(self, client, origin=ORIGIN, **kwargs):
+        with steam(offer(2)):
+            return self.post(client, "/api/me/trade-sent", origin=origin, token=None,
+                             json={"order_id": 1, "trade_offer_id": "99"}, **kwargs)
+
+    def test_extension_reports_an_offer_and_steam_decides(self):
+        self.sale(m.SELLER_ACCEPTED)
+        self.assertEqual(self.report(self.buyer).status_code, 403)
+        self.assertEqual(self.report(self.seller, origin="chrome-extension://other").status_code, 403)
+        self.assertEqual(self.report(self.seller, origin="https://evil.example").status_code, 403)
+        self.assertEqual(self.report(self.seller, origin="moz-extension://random").status_code, 403)
+        self.assertEqual(self.report(self.seller).status_code, 200)
+        self.assertEqual(self.row(Order).status, "OfferSent")
+
+    def test_trade_details_are_only_for_the_seller(self):
+        self.sale(m.SELLER_ACCEPTED)
+        self.assertEqual(self.get(self.buyer, "/api/get-trade-payload/1").status_code, 403)
+        payload = self.get(self.seller, "/api/get-trade-payload/1").get_json()["payload"]
+        self.assertEqual((payload["order_id"], payload["item_assetid"], payload["seller_steam_id"]),
+                         (1, "555", str(STEAM_ID[SELLER])))
+
+    def test_status_shows_each_side_only_their_own_orders(self):
+        self.sale(m.OFFER_SENT, trade_offer_id=99)
+        buyer = self.get(self.buyer, "/api/me/extension-status").get_json()
+        self.assertEqual((buyer["sales"], buyer["purchases"][0]["offer_id"]), ([], "99"))
+        other = self.get(self.stranger, "/api/me/extension-status").get_json()
+        self.assertEqual((other["sales"], other["purchases"]), ([], []))
+
+    def test_sales_page_offers_the_manual_way(self):
+        self.sale(m.SELLER_ACCEPTED)
+        page = self.get(self.seller, "/my-sales").data
+        self.assertIn(b"Send by hand", page)
+        self.assertNotIn(b"token=abc", page)  # the buyer's link is only fetched when asked for
+
+
 class RandomMessages(AppTestCase):
     """Anyone sends anything, in any order, any number of times, while time passes."""
 

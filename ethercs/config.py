@@ -49,6 +49,9 @@ def load(environment=None):
         "ALLOW_MOCK_PAYMENTS": environment != "production" and os.getenv("ALLOW_MOCK_PAYMENTS") == "1",
         "DEVELOPER_IDS": {int(i) for i in os.getenv("DEVELOPER_IDS", "").split(",") if i.strip()},
 
+        # The browser extension's ID. A store release gets its own; this is the unpacked one.
+        "EXTENSION_ID": os.getenv("EXTENSION_ID") or "knfiljkpnoalgndfebfmninnafckckbf",
+
         "INVENTORY_CACHE_SECONDS": 120,
         "WORKER_INTERVAL_SECONDS": 180,
         "LOG_FILE": os.getenv("LOG_FILE") or ("-" if deployed else "logs/app.log"),
