@@ -3,6 +3,7 @@
 {% block content %}
 {% from "_macros.html" import csrf %}
 <h1>Settings</h1>
+<div class="notice notice-warn">The only official address is <strong>{{ config.BASE_URL }}</strong>. EtherCS staff never ask for your Steam password, API key or login code, and never ask you to send an item outside an order.</div>
 <div class="panel">
   <h2>Steam trade link</h2>
   <p class="small muted">Needed to receive items. <a href="https://steamcommunity.com/my/tradeoffers/privacy#trade_offer_access_url" target="_blank" rel="noopener">Find your trade link</a>.</p>
@@ -24,6 +25,19 @@
   <p class="small muted">Not used yet. It will receive payouts when payments move on chain.</p>
   <button class="btn" type="button" id="connect-wallet-button">Connect wallet</button>
   <p class="small num" id="wallet-address">{{ user.wallet_address or '' }}</p>
+</div>
+<div class="panel">
+  <h2>Alerts by email and Discord</h2>
+  <p class="small muted">A sale must be sent within 12 hours, so turn one of these on if you sell.</p>
+  <form method="post" action="{{ url_for('support.alert_settings') }}">
+    {{ csrf() }}
+    <label>Email {% if user.email %}<span class="badge {{ 'badge-good' if user.email_confirmed else 'badge-warn' }}">{{ 'Confirmed' if user.email_confirmed else 'Not confirmed' }}</span>{% endif %}
+      <input type="email" name="email" value="{{ user.email or '' }}" maxlength="254"></label>
+    <label>Discord webhook {% if user.discord_webhook %}<span class="badge badge-good">Saved</span>{% endif %}
+      <input type="url" name="discord_webhook" autocomplete="off" placeholder="{{ 'Saved. Enter a new one to replace it' if user.discord_webhook else 'https://discord.com/api/webhooks/…' }}"></label>
+    {% if user.discord_webhook %}<label class="check"><input type="checkbox" name="remove_discord" value="1">Remove the webhook</label>{% endif %}
+    <div class="row" style="margin-top: 8px"><button class="btn" type="submit">Save alerts</button></div>
+  </form>
 </div>
 <div class="panel">
   <h2>API key</h2>

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty_state %}
+{% block title %}EtherCS | Notifications{% endblock %}
+{% block content %}
+<h1>Notifications</h1>
+<p class="small muted">Get these by email or Discord too: <a href="{{ url_for('auth.settings') }}">alert settings</a>.</p>
+{% if rows %}
+  <ul class="list">
+    {% for n in rows %}
+      <li class="panel row between">
+        <span>{% if n.id in unread %}<span class="badge badge-good">New</span> {% endif %}{% if n.link %}<a href="{{ n.link }}">{{ n.message }}</a>{% else %}{{ n.message }}{% endif %}</span>
+        <span class="small muted">{{ n.created_at.strftime('%d %b %H:%M') }} UTC</span>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  {{ empty_state("No notifications", "Sales, offers and deadlines will show here.", url_for('listings.market'), "Browse the market") }}
+{% endif %}
+{% endblock %}

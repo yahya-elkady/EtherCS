@@ -57,6 +57,13 @@ def load(environment=None):
 
         "FEE_BPS": 150,  # seller fee, 1.5%, taken only from a completed sale
 
+        # Email alerts are off until an SMTP server is set
+        "SMTP_HOST": os.getenv("SMTP_HOST"),
+        "SMTP_PORT": int(os.getenv("SMTP_PORT") or 587),
+        "SMTP_USER": os.getenv("SMTP_USER"),
+        "SMTP_PASSWORD": os.getenv("SMTP_PASSWORD"),
+        "MAIL_FROM": os.getenv("MAIL_FROM") or "alerts@ethercs.com",
+
         "INVENTORY_CACHE_SECONDS": 120,
         "WORKER_INTERVAL_SECONDS": 180,
         "LOG_FILE": os.getenv("LOG_FILE") or ("-" if deployed else "logs/app.log"),

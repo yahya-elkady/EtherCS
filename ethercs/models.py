@@ -26,6 +26,15 @@ class User(db.Model):
     trade_link = db.Column(db.LargeBinary, nullable=True) # Encrypted
     steam_api_key = db.Column(db.LargeBinary, nullable=True) # Encrypted
     wallet_address = db.Column(db.Text, nullable=True)
+    wallet_changed_at = db.Column(db.DateTime, nullable=True)  # a new wallet is not paid at once
+
+    email = db.Column(db.String(254), nullable=True)
+    email_confirmed = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
+    discord_webhook = db.Column(db.LargeBinary, nullable=True)  # Encrypted
+
+    role = db.Column(db.String(16), nullable=True)  # 'support' or 'admin'
+    banned = db.Column(db.Boolean, nullable=False, default=False, server_default="0")  # from selling
+    strikes_cleared_at = db.Column(db.DateTime, nullable=True)
 
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     last_login = db.Column(db.DateTime, default=utcnow, onupdate=utcnow, nullable=False)
@@ -144,7 +153,7 @@ class OrderEvent(db.Model):
     created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
 
 def _refuse_change(mapper, connection, target):
-    raise ValueError("order_events is append-only")
+    raise ValueError(f"{target.__tablename__} is append-only")
 
 event.listen(OrderEvent, "before_update", _refuse_change)
 event.listen(OrderEvent, "before_delete", _refuse_change)
@@ -160,6 +169,46 @@ class Sale(db.Model):
     float_value = db.Column(db.Double, nullable=True)
     paint_seed = db.Column(db.Integer, nullable=True)
     sold_at = db.Column(db.DateTime, default=naive_now, nullable=False, index=True)
+
+class Case(db.Model):
+    """A dispute or a frozen order waiting for a person."""
+    __tablename__ = "cases"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False, index=True)
+    opened_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)  # None: the system
+    reason = db.Column(db.String(500), nullable=False)
+    evidence = db.Column(db.JSON, nullable=False)
+    status = db.Column(Enum('open', 'decided', name='case_status'), default='open', nullable=False, index=True)
+    due_at = db.Column(db.DateTime, nullable=False)
+    decision = db.Column(db.String(16), nullable=True)
+    decision_reason = db.Column(db.String(500), nullable=True)
+    decided_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    decided_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+
+class CaseNote(db.Model):
+    __tablename__ = "case_notes"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    case_id = db.Column(db.Integer, db.ForeignKey('cases.id'), nullable=False, index=True)
+    author_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    text = db.Column(db.String(2000), nullable=False)
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+
+class AdminLog(db.Model):
+    """What staff did. Rows are only ever added."""
+    __tablename__ = "admin_log"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    actor_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    action = db.Column(db.String(32), nullable=False)
+    target = db.Column(db.String(64), nullable=False)
+    detail = db.Column(db.String(500), nullable=False, default="")
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+
+event.listen(AdminLog, "before_update", _refuse_change)
+event.listen(AdminLog, "before_delete", _refuse_change)
 
 class Bargain(db.Model):
     """A price offer. No money is held until the seller accepts."""
@@ -235,8 +284,9 @@ class Notification(db.Model):
     message = db.Column(db.Text, nullable=False)
     is_read = db.Column(db.Boolean, default=False, nullable=False)
     link = db.Column(db.String(255), nullable=True)  # a page on this site
+    sent_at = db.Column(db.DateTime, nullable=True)  # by email or Discord
 
-    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
 
 class UsedNonce(db.Model):
     """Steam login responses that have already been used."""

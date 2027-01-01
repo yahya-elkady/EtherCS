@@ -6,6 +6,7 @@ from ethercs.auth.decorators import authorization_required, login_required
 from ethercs.auth.queries import get_user_by_user_id
 from ethercs.escrow.payments import payments
 from ethercs.listings.queries import get_listing_by_id
+from ethercs.models import Case
 from ethercs.orders import machine as m
 from ethercs.orders import service
 from ethercs.orders.queries import (
@@ -42,7 +43,8 @@ def order_page(order_id):
     selling = order.seller_id == user_id
     return render_template("order.html", user=get_user_by_user_id(user_id), order=order_view(order, selling),
                            selling=selling, steps=timeline(order), deadline=next_deadline(order),
-                           receives=seller_gets(order.amount, order.fee_bps))
+                           receives=seller_gets(order.amount, order.fee_bps),
+                           case=Case.query.filter_by(order_id=order_id).order_by(Case.id.desc()).first())
 
 
 @bp.route("/my-sales")

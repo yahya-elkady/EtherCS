@@ -13,6 +13,7 @@ from ethercs.auth.openid import NONCE_LIFETIME
 from ethercs.cache import cache
 from ethercs.catalog.importer import import_items, read_source
 from ethercs.models import Order, UsedNonce, db, utcnow
+from ethercs.notifications import send_pending
 from ethercs.orders import machine, service
 from ethercs.trading import auctions, bargains
 
@@ -40,7 +41,8 @@ def refresh_catalogue():
         import_items(read_source())
 
 
-JOBS = (auctions.settle, bargains.expire, advance_orders, purge_used_nonces, refresh_catalogue)
+JOBS = (auctions.settle, bargains.expire, advance_orders, send_pending, purge_used_nonces,
+        refresh_catalogue)
 
 
 def run_once():

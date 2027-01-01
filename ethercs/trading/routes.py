@@ -13,6 +13,7 @@ from ethercs.listings import search
 from ethercs.listings.prices import parse_price
 from ethercs.models import ApiKey, Bargain, BuyOrder, Listing, SavedSearch, db
 from ethercs.orders.queries import seller_record
+from ethercs.support.standing import selling_problem
 from ethercs.trading import auctions, bargains
 
 bp = Blueprint('trading', __name__)
@@ -139,6 +140,9 @@ def delete_search(search_id):
 @bp.route("/auctions/start", methods=['POST'])
 @login_required
 def start_auction():
+    problem = selling_problem(session['user_id'], adding=0)
+    if problem:
+        return fail(problem, 403)
     if not auctions.start(form_int("listing_id"), session['user_id'], form_int("hours")):
         return fail("That listing cannot be auctioned", 409)
     flash("Auction started at your asking price")

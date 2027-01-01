@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}EtherCS | Case {{ case.id }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('support.admin') }}">Staff panel</a></p>
+<h1>Case {{ case.id }} · order #{{ order.id }}</h1>
+<div class="split">
+  <div>
+    <div class="panel">
+      <h2>Evidence when opened</h2>
+      <dl class="facts">
+        {% for key, value in case.evidence.items() if key != 'history' %}<div><dt>{{ key.replace('_', ' ') }}</dt><dd>{{ value or '—' }}</dd></div>{% endfor %}
+      </dl>
+      <h2>History</h2>
+      <ul class="small">{% for line in case.evidence.history %}<li>{{ line }}</li>{% endfor %}</ul>
+      <p class="small"><a href="{{ url_for('support.admin_user', user_id=order.buyer_id) }}">Buyer</a> · <a href="{{ url_for('support.admin_user', user_id=order.seller_id) }}">Seller</a></p>
+    </div>
+  </div>
+  <div>
+    <div class="panel">
+      <h2>Statements</h2>
+      <p class="small">{{ case.reason }}</p>
+      {% for note, name in notes %}<p class="small"><strong>{{ name }}</strong>: {{ note.text }}</p>{% endfor %}
+      {% if case.status == 'open' %}
+        <form class="row" method="post" action="{{ url_for('support.case_note', case_id=case.id) }}">{{ csrf() }}<input type="hidden" name="staff" value="1"><input name="text" aria-label="Note" placeholder="Add a note" required><button class="btn">Add</button></form>
+      {% endif %}
+    </div>
+    <div class="panel">
+      <h2>Decision</h2>
+      {% if case.status == 'open' %}
+        <form method="post" action="{{ url_for('support.decide', case_id=case.id) }}" data-confirm="This moves the money and cannot be undone. Continue?">
+          {{ csrf() }}
+          <label>Reason (both sides see it) <input name="reason" required></label>
+          <div class="row" style="margin-top: 8px">
+            <button class="btn" type="submit" name="move" value="refund">Refund the buyer</button>
+            <button class="btn" type="submit" name="move" value="release">Pay the seller</button>
+          </div>
+        </form>
+      {% else %}
+        <p>{{ case.decision }}: {{ case.decision_reason }}</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

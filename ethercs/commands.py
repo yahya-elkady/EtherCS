@@ -70,6 +70,21 @@ def resolve_order(order_id, move, reason):
         raise click.ClickException("Only a frozen order can be decided")
 
 
+@click.command("make-staff")
+@click.argument("user_id", type=int)
+@click.argument("role", type=click.Choice(["support", "admin", "none"]))
+@with_appcontext
+def make_staff_command(user_id, role):
+    """Give or take away a staff role."""
+    from ethercs.models import User, db
+    user = db.session.get(User, user_id)
+    if not user:
+        raise click.ClickException("No such user")
+    user.role = None if role == "none" else role
+    db.session.commit()
+    click.echo(f"User {user_id} is now {role}")
+
+
 def register_commands(app):
-    for command in (catalog, orders, seed_command, worker_command):
+    for command in (catalog, make_staff_command, orders, seed_command, worker_command):
         app.cli.add_command(command)

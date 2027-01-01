@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty_state, csrf %}
+{% block title %}EtherCS | Staff{% endblock %}
+{% block content %}
+<h1>Staff panel <span class="badge">{{ role }}</span></h1>
+
+<h2>Open cases</h2>
+{% if cases %}
+  <ul class="list">
+    {% for case in cases %}
+      <li class="panel row between">
+        <a href="{{ url_for('support.admin_case', case_id=case.id) }}">Case {{ case.id }} · order #{{ case.order_id }}</a>
+        <span class="small">{{ case.reason[:80] }}</span>
+        <span class="badge {{ 'badge-bad' if case.due_at < now else 'badge-warn' }}">{{ 'Overdue' if case.due_at < now else 'Due ' ~ case.due_at.strftime('%d %b %H:%M') }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  {{ empty_state("No open cases", "Disputes and frozen orders appear here.") }}
+{% endif %}
+
+<h2>Freeze an order</h2>
+<form class="panel row" method="post" action="{{ url_for('support.freeze') }}" data-confirm="Freeze this order?">
+  {{ csrf() }}
+  <input type="number" name="order_id" min="1" placeholder="Order number" aria-label="Order number" required>
+  <input name="reason" placeholder="Reason" aria-label="Reason" required>
+  <button class="btn btn-danger" type="submit">Freeze</button>
+</form>
+<p class="small muted">Frozen now: {% for o in frozen %}#{{ o.id }} {% else %}none{% endfor %}</p>
+
+<h2>Recent staff actions</h2>
+<ul class="list small">
+  {% for entry in log %}
+    <li class="panel">{{ entry.created_at.strftime('%d %b %H:%M') }} · user <a href="{{ url_for('support.admin_user', user_id=entry.actor_id) }}">{{ entry.actor_id }}</a> · {{ entry.action }} · {{ entry.target }} · {{ entry.detail }}</li>
+  {% else %}
+    <li class="muted">Nothing yet.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

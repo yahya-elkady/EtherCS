@@ -2,7 +2,7 @@ import logging
 import os
 from urllib.parse import urlencode
 
-from flask import Flask
+from flask import Flask, session
 from flask_migrate import Migrate
 
 from ethercs import cache, config
@@ -35,7 +35,10 @@ def create_app(environment=None, overrides=None):
     from ethercs.auth.routes import bp as auth
     from ethercs.commands import register_commands
     from ethercs.listings.routes import bp as listings
+    from ethercs.models import Notification
     from ethercs.orders.routes import bp as orders
+    from ethercs.support.routes import bp as support
+    from ethercs.support.routes import role_of
     from ethercs.trading.routes import bp as trading
 
     app = Flask(__name__)
@@ -49,10 +52,18 @@ def create_app(environment=None, overrides=None):
     cache.init_app(app)
 
     app.add_template_filter(lambda filters: urlencode(filters, doseq=True), "urlencode_lists")
+    def for_the_nav():
+        user_id = session.get("user_id")
+        if not user_id:
+            return {"unread": 0, "staff": False}
+        return {"unread": Notification.query.filter_by(user_id=user_id, is_read=False).count(),
+                "staff": bool(role_of(user_id))}
+
+    app.context_processor(for_the_nav)
     app.before_request(protect_request)
     app.jinja_env.globals["csrf_token"] = csrf_token  # also inside imported macros
 
-    for blueprint in (auth, listings, orders, trading, admin):
+    for blueprint in (auth, listings, orders, trading, support, admin):
         app.register_blueprint(blueprint)
     register_commands(app)
     register_error_pages(app)

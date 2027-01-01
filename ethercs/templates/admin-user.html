@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}EtherCS | User {{ subject.id }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('support.admin') }}">Staff panel</a></p>
+<h1>{{ subject.display_name }} <span class="badge">user {{ subject.id }}</span></h1>
+<dl class="facts">
+  <div><dt>SteamID</dt><dd>{{ subject.steam_id }}</dd></div>
+  <div><dt>Strikes</dt><dd>{{ strikes }}</dd></div>
+  <div><dt>Banned</dt><dd>{{ 'Yes' if subject.banned else 'No' }}</dd></div>
+  <div><dt>Role</dt><dd>{{ subject.role or 'user' }}</dd></div>
+</dl>
+{% if role == 'admin' %}
+  <form class="panel" method="post" action="{{ url_for('support.change_user', user_id=subject.id) }}" data-confirm="Apply this change?" style="margin-top: 12px">
+    {{ csrf() }}
+    <label>Reason <input name="reason" required></label>
+    <label>Role <select name="role"><option value="">user</option><option value="support">support</option><option value="admin">admin</option></select></label>
+    <div class="row" style="margin-top: 8px">
+      <button class="btn" name="action" value="role">Set role</button>
+      <button class="btn" name="action" value="clear_strikes">Clear strikes</button>
+      {% if subject.banned %}<button class="btn" name="action" value="unban">Unban</button>{% else %}<button class="btn btn-danger" name="action" value="ban">Ban from selling</button>{% endif %}
+    </div>
+  </form>
+{% endif %}
+{% endblock %}

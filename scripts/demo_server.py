@@ -27,8 +27,9 @@ from flask import redirect, session  # noqa: E402
 
 from ethercs import create_app  # noqa: E402
 from ethercs.crypto import encrypt  # noqa: E402
-from ethercs.models import Asset, BuyOrder, Listing, Sale, SavedSearch, User, Watch, db, naive_now  # noqa: E402
+from ethercs.models import Asset, BuyOrder, Listing, Order, Sale, SavedSearch, User, Watch, db, naive_now  # noqa: E402
 from ethercs.orders import machine, offers, service  # noqa: E402
+from ethercs.support import cases  # noqa: E402
 from ethercs.trading import auctions, bargains  # noqa: E402
 
 SELLER, BUYER = 1, 2
@@ -115,6 +116,13 @@ def build():
         bargains.make(2, BUYER, Decimal("16.00"))
         auctions.start(6, SELLER, 72)
         auctions.bid(6, BUYER, Decimal("125.00"))
+
+        # One dispute waiting for staff, on the order that is still only paid for
+        open_case_on = Order.query.filter_by(status="Funded").first().id
+        db.session.get(User, SELLER).role = "admin"
+        cases.open_case(open_case_on, "The seller asked me to pay outside the site", opened_by=BUYER)
+        db.session.commit()
+        service.freeze(open_case_on, "A case was opened", "system")
 
     @app.route("/demo-login/<int:uid>")
     def demo_login(uid):

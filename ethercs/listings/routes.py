@@ -30,6 +30,7 @@ from ethercs.models import Bid, Listing, Watch, db
 from ethercs.orders.queries import escrow_totals, seller_gets, seller_record
 from ethercs.steam.client import fetch_inventory
 from ethercs.steam.inventory import parse_and_sort_inventory
+from ethercs.support.standing import selling_problem
 from ethercs.trading import alerts, auctions
 
 bp = Blueprint('listings', __name__)
@@ -88,6 +89,9 @@ def list_item():
     prices = {a: parse_price(request.form.get(f'price_{a}') or request.form.get('price')) for a in assetids}
     if None in prices.values():
         return fail("Invalid price", 400)
+    problem = selling_problem(seller_id, adding=len(prices))
+    if problem:
+        return fail(problem, 403)
 
     # Item details come from Steam, never from the form
     steam_id = session.get('steam_id')
