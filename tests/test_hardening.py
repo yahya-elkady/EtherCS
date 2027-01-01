@@ -1,20 +1,23 @@
 """The rest of Step 1, and the checks added before it."""
 import unittest
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
-from support import (AppTestCase, ethercs, db, Listing, Transaction, SITE,
-                     SELLER, STEAM_ID, inventory)
+from support import SELLER, SITE, STEAM_ID, AppTestCase, Listing, Transaction, db, inventory
 
-import app_payments
-from app_models import SimulatedPayment
+from ethercs.auth import openid
+from ethercs.escrow import payments as escrow
+from ethercs.listings import routes as listing_routes
+from ethercs.models import SimulatedPayment
+from ethercs.orders import offers
+from ethercs.security import EXTENSION_ORIGIN
 
 CLAIMED = f"https://steamcommunity.com/openid/id/{STEAM_ID[SELLER]}"
 
 
 def login_response(issued=None, **changes):
     issued = issued or datetime.now(UTC)
-    args = {"openid.mode": "id_res", "openid.op_endpoint": ethercs.STEAM_OPENID_URL,
+    args = {"openid.mode": "id_res", "openid.op_endpoint": openid.STEAM_OPENID_URL,
             "openid.claimed_id": CLAIMED, "openid.identity": CLAIMED,
             "openid.return_to": f"{SITE}/after-login",
             "openid.response_nonce": issued.strftime("%Y-%m-%dT%H:%M:%SZ") + "abc",
@@ -25,9 +28,9 @@ def login_response(issued=None, **changes):
 class Login(AppTestCase):
 
     def verify(self, args):
-        with self.app.test_request_context(base_url=SITE), patch.object(ethercs.requests, "post") as steam:
+        with self.app.test_request_context(base_url=SITE), patch.object(openid.requests, "post") as steam:
             steam.return_value.text = "ns:x\nis_valid:true\n"
-            return ethercs.verify_steam_login(args)
+            return openid.verify_steam_login(args)
 
     def test_genuine_response_works_once(self):
         args = login_response()
@@ -50,7 +53,7 @@ class RequestProtection(AppTestCase):
 
     def test_writes_need_this_origin_and_the_token(self):
         for kwargs in ({"origin": "http://evil.test"}, {"token": None}, {"token": "wrong"},
-                       {"origin": ethercs.EXTENSION_ORIGIN, "token": None}):
+                       {"origin": EXTENSION_ORIGIN, "token": None}):
             self.assertEqual(self.delete(**kwargs).status_code, 403, kwargs)
         self.assertEqual(self.row(Listing).status, "Active")
         self.assertEqual(self.delete().status_code, 302)
@@ -73,7 +76,7 @@ class RequestProtection(AppTestCase):
 class ListingsAndPages(AppTestCase):
 
     def test_item_details_come_from_steam(self):
-        with patch.object(ethercs, "fetch_inventory", return_value=inventory(link="steam://run/730")):
+        with patch.object(listing_routes, "fetch_inventory", return_value=inventory(link="steam://run/730")):
             self.post(self.seller, "/inventory/list",
                       data={"assetid": "777", "price": "5", "icon_url": "form", "inspect_link": "x"})
         listing = Listing.query.filter_by(assetid=777).one()
@@ -100,7 +103,7 @@ class PaymentsAndTrades(AppTestCase):
         return self.post(self.buyer, "/api/buy-listing", json={"listing_id": 1})
 
     def test_unconfirmed_payment_leaves_nothing_behind(self):
-        with patch.object(app_payments.payments, "confirm", return_value=False):
+        with patch.object(escrow.payments, "confirm", return_value=False):
             self.assertEqual(self.buy().status_code, 402)
         self.assertEqual((self.row(Listing).status, Transaction.query.count(), SimulatedPayment.query.count()),
                          ("Active", 0, 0))
@@ -108,14 +111,14 @@ class PaymentsAndTrades(AppTestCase):
     def test_money_goes_one_way_only(self):
         self.buy()
         reference = self.payment().reference
-        self.assertTrue(app_payments.payments.release(reference))
-        self.assertTrue(app_payments.payments.release(reference)) # repeat changes nothing
-        self.assertFalse(app_payments.payments.refund(reference))
+        self.assertTrue(escrow.payments.release(reference))
+        self.assertTrue(escrow.payments.release(reference)) # repeat changes nothing
+        self.assertFalse(escrow.payments.refund(reference))
         self.assertEqual(self.payment().state, "released")
 
     def run_offer(self, client, steam_offer):
-        with patch.object(ethercs, "fetch_trade_info", return_value={"response": {"offer": steam_offer}}):
-            self.post(client, "/api/me/process-matching-offers", origin=ethercs.EXTENSION_ORIGIN,
+        with patch.object(offers, "fetch_trade_info", return_value={"response": {"offer": steam_offer}}):
+            self.post(client, "/api/me/process-matching-offers", origin=EXTENSION_ORIGIN,
                       token=None, json=[{"offer_id": "99", "state": 3}])
         return self.row(Transaction).status
 

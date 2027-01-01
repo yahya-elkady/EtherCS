@@ -1,4 +1,10 @@
+"""Checks a sent trade offer against what Steam says."""
 import logging
+
+from ethercs.auth.queries import get_user_by_user_id
+from ethercs.listings.queries import get_listing_by_id
+from ethercs.orders.queries import settle_transaction
+from ethercs.steam.client import fetch_trade_info
 
 STEAM_ID64_BASE = 76561197960265728
 
@@ -35,3 +41,17 @@ def offer_outcome(offer, offer_id, buyer_steam_id, assetid):
     if state in DEAD_STATES:
         return "Failed"
     return None
+
+
+def check_sent_transaction(transaction, api_key):
+    """Settles the sale if the seller's offer has finished. Returns the outcome or None."""
+    offer_id = str(transaction.trade_offer_id)
+    response = fetch_trade_info(api_key, offer_id)
+    offer = ((response or {}).get("response") or {}).get("offer")
+    buyer = get_user_by_user_id(transaction.buyer_id)
+    listing = get_listing_by_id(transaction.listing_id)
+
+    outcome = offer_outcome(offer, offer_id, buyer.steam_id, listing.assetid)
+    if outcome:
+        settle_transaction(transaction.id, outcome)
+    return outcome

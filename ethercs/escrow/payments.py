@@ -8,7 +8,7 @@ import uuid
 
 from flask import current_app
 
-from app_models import db, SimulatedPayment
+from ethercs.models import SimulatedPayment, db
 
 
 class SimulatedPayments:

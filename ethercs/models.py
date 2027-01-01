@@ -1,8 +1,8 @@
+import datetime
+
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import Enum
 from sqlalchemy.dialects.mysql import BIGINT
-
-import datetime
 
 db = SQLAlchemy()
 

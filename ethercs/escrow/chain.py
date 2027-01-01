@@ -1,10 +1,17 @@
+"""
+The old POL escrow contract's functions. Nothing in the app imports this; plan Step 5 removes it.
+"""
+import logging
+import os
+
+import requests
+from dotenv import load_dotenv
 from web3 import Web3
-from app_config import Config
-from app_fetch import fetch_pol_usd
 
-INFURA_URL = Config.INFURA_URL
+load_dotenv()
+INFURA_URL = os.getenv("INFURA_URL")
 
-PRIVATE_KEY = Config.PRIVATE_KEY
+PRIVATE_KEY = os.getenv("PRIVATE_KEY")
 PUBLIC_ADDRESS = Web3().eth.account.from_key(PRIVATE_KEY).address
 
 CONTRACT_ADDRESS = "0xb022A1ECA749525B7c07863AC763ed23AcF599C6"
@@ -149,6 +156,31 @@ CONTRACT_ABI = [
 w3 = Web3(Web3.HTTPProvider(INFURA_URL))
 
 contract = w3.eth.contract(address=CONTRACT_ADDRESS, abi=CONTRACT_ABI)
+
+def fetch_pol_usd():
+    url = "https://api.coingecko.com/api/v3/simple/price"
+    params = {
+        'ids': 'matic-network',
+        'vs_currencies': 'usd'
+    }
+
+    max_attempts = 3
+    attempts = 0
+
+    while attempts < max_attempts:
+
+        try:
+            response = requests.get(url, params=params, timeout=5)
+            response.raise_for_status()
+            data = response.json()
+            logging.info("MATIC/USD rate fetched")
+            return data.get('matic-network', {}).get('usd')
+
+        except requests.exceptions.RequestException as e:
+            attempts += 1
+            logging.error(f"Request failed: {e}, Attempt {attempts}")
+
+    return None
 
 # Check if the connection is successful
 def is_connected_to_blockchain():

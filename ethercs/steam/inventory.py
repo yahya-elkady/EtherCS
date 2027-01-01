@@ -1,7 +1,6 @@
 import re
-import requests
+from urllib.parse import parse_qs, urlparse
 
-from urllib.parse import urlparse, parse_qs
 
 def validate_trade_url(trade_url, steam_id):
     """

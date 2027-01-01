@@ -1,10 +1,13 @@
-"""One test for each bug in section 4 of ETHERCS_PLAN.md. All of them fail on commit 5020c36."""
+"""One test for each bug in section 4 of ETHERCS_PLAN.md. All of them failed on commit 5020c36 (checked at commit bcd285b,
+before the code moved into the ethercs package)."""
 import time
 import unittest
 from unittest.mock import patch
 
-from support import (AppTestCase, ethercs, db, User, Listing, Transaction,
-                     SELLER, BUYER, STRANGER, inventory)
+from support import BUYER, SELLER, STRANGER, AppTestCase, Listing, Transaction, User, db, inventory
+
+from ethercs.escrow import chain
+from ethercs.listings import routes as listing_routes
 
 
 class Section4Bugs(AppTestCase):
@@ -14,7 +17,7 @@ class Section4Bugs(AppTestCase):
 
     def list_item(self, assetid, price="5", link="", steam=None):
         form = {"assetid": assetid, "price": price, "market_name": "AK", "icon_url": "form", "inspect_link": link}
-        with patch.object(ethercs, "fetch_inventory", return_value=steam or inventory()):
+        with patch.object(listing_routes, "fetch_inventory", return_value=steam or inventory()):
             return self.post(self.seller, "/inventory/list", data=form)
 
     def test_bug_01_stranger_cannot_change_a_price(self):
@@ -110,18 +113,17 @@ class Section4Bugs(AppTestCase):
         self.assertLess(first, second)
 
     def test_bug_16_signed_transactions_can_be_sent(self):
-        import app_web3 # signs with the throwaway test key; nothing leaves this machine
-
+        # signs with the throwaway test key; nothing leaves this machine
         built = {"to": "0x" + "22" * 20, "value": 0, "gas": 21000, "gasPrice": 1, "nonce": 0,
                  "chainId": 137, "data": "0x"}
-        with patch.object(app_web3, "contract") as contract, \
-             patch.object(app_web3.w3.eth, "get_transaction_count", return_value=0), \
-             patch.object(app_web3.w3.eth, "send_raw_transaction", return_value=b"\x01" * 32) as send:
+        with patch.object(chain, "contract") as contract, \
+             patch.object(chain.w3.eth, "get_transaction_count", return_value=0), \
+             patch.object(chain.w3.eth, "send_raw_transaction", return_value=b"\x01" * 32) as send:
             for name in ("markSuccess", "markFailed", "withdrawFees"):
                 getattr(contract.functions, name).return_value.build_transaction.return_value = built
-            app_web3.mark_success(1)
-            app_web3.mark_failed(1)
-            app_web3.withdraw_fees("0x" + "22" * 20)
+            chain.mark_success(1)
+            chain.mark_failed(1)
+            chain.withdraw_fees("0x" + "22" * 20)
         self.assertEqual(send.call_count, 3)
 
 
