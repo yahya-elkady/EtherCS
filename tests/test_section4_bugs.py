@@ -4,7 +4,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from support import BUYER, SELLER, STRANGER, AppTestCase, Listing, Transaction, User, db, inventory
+from support import BUYER, SELLER, STRANGER, AppTestCase, Listing, Order, User, db, inventory
 
 from ethercs.escrow import chain
 from ethercs.listings import routes as listing_routes
@@ -27,27 +27,27 @@ class Section4Bugs(AppTestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_bug_02_stranger_cannot_delete_a_listing(self):
-        self.sale("PendingAcceptance")
+        self.sale("Funded")
         response = self.post(self.stranger, "/my-listings/delete", data={"listing_id": 1, "seller_id": STRANGER})
         self.assertIsNotNone(self.row(Listing))
         self.assertEqual(self.row(Listing).status, "Locked")
         self.assertEqual(response.status_code, 403)
 
     def test_bug_03_stranger_cannot_mark_a_trade_successful(self):
-        self.sale("TradeSent", trade_offer_id=99)
+        self.sale("OfferSent", trade_offer_id=99)
         self.post(self.stranger, "/api/me/process-matching-offers", json=[{"offer_id": 99, "state": 3}])
-        self.assertEqual(self.row(Transaction).status, "TradeSent")
+        self.assertEqual(self.row(Order).status, "OfferSent")
 
     def test_bug_04_nothing_is_bought_without_payment(self):
         self.app.config["ALLOW_MOCK_PAYMENTS"] = False
         self.buy(self.buyer)
-        self.assertEqual(Transaction.query.count(), 0)
+        self.assertEqual(Order.query.count(), 0)
         self.assertEqual(self.row(Listing).status, "Active")
 
     def test_bug_05_a_listing_sells_only_once(self):
         self.buy(self.buyer)
         self.buy(self.stranger)
-        self.assertEqual(Transaction.query.count(), 1)
+        self.assertEqual(Order.query.count(), 1)
 
     def test_bug_06_cannot_list_an_item_you_do_not_own(self):
         self.list_item("888")
@@ -70,24 +70,24 @@ class Section4Bugs(AppTestCase):
         self.assertEqual([listing.price for listing in Listing.query.all() if listing.price <= 0], [])
 
     def test_bug_09_finished_trade_cannot_move_back(self):
-        self.sale("Success")
+        self.sale("Released")
         self.post(self.seller, "/api/accept-trade/1")
-        self.assertEqual(self.row(Transaction).status, "Success")
+        self.assertEqual(self.row(Order).status, "Released")
 
     def test_bug_10_failed_offer_is_not_saved_as_sent(self):
-        self.sale("AwaitingSellerAction")
+        self.sale("SellerAccepted")
         self.post(self.seller, "/api/send-trade-response",
                   json={"transaction_id": 1, "trade_offer_id": "99", "status": "error"})
-        self.assertEqual(self.row(Transaction).status, "AwaitingSellerAction")
+        self.assertEqual(self.row(Order).status, "SellerAccepted")
 
     def test_bug_11_seller_cannot_buy_own_item(self):
         self.buy(self.seller)
-        self.assertEqual(Transaction.query.count(), 0)
+        self.assertEqual(Order.query.count(), 0)
 
     def test_bug_12_missing_listing_or_trade_link_is_not_a_server_error(self):
         self.assertLess(self.buy(self.buyer, listing_id=12345).status_code, 500)
 
-        self.sale("AwaitingSellerAction")
+        self.sale("SellerAccepted")
         db.session.get(User, BUYER).trade_link = None
         db.session.commit()
         self.assertLess(self.get(self.seller, "/api/get-trade-payload/1").status_code, 500)
