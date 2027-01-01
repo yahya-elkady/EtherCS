@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 from cryptography.fernet import Fernet
 
@@ -45,6 +46,10 @@ class AppTestCase(unittest.TestCase):
         self.app = app
         self.app.config["ALLOW_MOCK_PAYMENTS"] = True
         self.app.extensions["ethercs_cache"].clear() # rate limits and cached inventories
+        # No test may reach the real Steam
+        offline = patch("ethercs.steam.client.requests.get", side_effect=AssertionError("a test called Steam"))
+        offline.start()
+        self.addCleanup(offline.stop)
         self.context = self.app.app_context()
         self.context.push()
         db.drop_all()

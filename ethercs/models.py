@@ -106,6 +106,9 @@ class Order(db.Model):
         'Released', 'Refunded', 'Expired', 'Frozen', name='order_status'),
         default='AwaitingPayment', nullable=False, index=True)
     trade_offer_id = db.Column(BIGINT(unsigned=True), unique=True, index=True, nullable=True)
+    trade_id = db.Column(db.String(20), nullable=True)  # the trade an accepted offer became
+    received_assetid = db.Column(BIGINT(unsigned=True), nullable=True)  # the item's id in the buyer's inventory
+    item_seen_at = db.Column(db.DateTime, nullable=True)  # first time it was seen there
 
     created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
     updated_at = db.Column(db.DateTime, default=naive_now, nullable=False)

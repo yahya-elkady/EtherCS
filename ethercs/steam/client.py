@@ -62,6 +62,12 @@ def fetch_trade_info(api_key, trade_offer_id):
                      {"key": api_key, "tradeofferid": trade_offer_id})
 
 
+def fetch_trade_status(api_key, trade_id):
+    """The trade behind an accepted offer. Unlike the offer, it shows when Steam reverses it."""
+    return _get_json("https://api.steampowered.com/IEconService/GetTradeStatus/v1/",
+                     {"key": api_key, "tradeid": trade_id})
+
+
 def fetch_inventory(steam_id):
     """The whole CS2 inventory as {'assets': [...], 'descriptions': [...]}, or None on failure."""
     key = f"inventory:{steam_id}"

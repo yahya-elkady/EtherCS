@@ -1,13 +1,14 @@
 """Step 3: every allowed move, every refused one, the deadlines, and random messages."""
+import contextlib
 import itertools
 import random
 import unittest
 from datetime import timedelta
 from unittest.mock import patch
 
-from support import BUYER, SELLER, STRANGER, AppTestCase, Listing, Order, db, naive_now
+from support import BUYER, SELLER, STEAM_ID, STRANGER, AppTestCase, Listing, Order, db, naive_now
 
-from ethercs.models import OrderEvent, SimulatedPayment, User
+from ethercs.models import Asset, OrderEvent, SimulatedPayment, User
 from ethercs.orders import machine as m
 from ethercs.orders import offers, service
 
@@ -18,13 +19,26 @@ ALLOWED = [(a, b, actor) for (a, b), actors in m.MOVES.items() for actor in sort
 
 def offer(state=2, offer_id="99", assetid="555"):
     return {"tradeofferid": offer_id, "is_our_offer": True, "accountid_other": BUYER, "trade_offer_state": state,
-            "items_to_give": [{"appid": 730, "assetid": assetid}]}
+            "tradeid": "5000", "items_to_give": [{"appid": 730, "assetid": assetid}]}
 
 
-def steam(value):
-    """Steam answering with this offer. None means Steam did not answer."""
+def trade(status=3):
+    return {"response": {"trades": [{"tradeid": "5000", "steamid_other": str(STEAM_ID[BUYER]), "status": status,
+                                     "assets_given": [{"assetid": "555", "new_assetid": "8555"}]}]}}
+
+
+@contextlib.contextmanager
+def steam(value, status=3, buyer_has=("8555",)):
+    """
+    Steam answering with this offer, trade status and buyer inventory. None means no answer
+    to any question (or, for buyer_has, a private inventory).
+    """
     response = None if value is None else {"response": {"offer": value} if value else {}}
-    return patch.object(offers, "fetch_trade_info", return_value=response)
+    held = None if buyer_has is None else {"assets": [{"assetid": a} for a in buyer_has], "descriptions": []}
+    with (patch.object(offers, "fetch_trade_info", return_value=response),
+          patch.object(offers, "fetch_trade_status", return_value=None if value is None else trade(status)),
+          patch.object(service, "fetch_inventory", return_value=held)):
+        yield
 
 
 class Moves(AppTestCase):
@@ -142,6 +156,78 @@ class Deadlines(AppTestCase):
         self.assertEqual(self.row(Order).status, "OfferSent")
 
 
+class ProveTheTrade(AppTestCase):
+    """Step 6: a sale, a decline, an expiry and a reversal on day 6, against a pretend Steam."""
+
+    def deliver(self):
+        self.sale(m.SELLER_ACCEPTED)
+        with steam(offer(3)):
+            service.record_offer(1, 99)
+            service.check_steam(1)
+        self.assertEqual(self.row(Order).status, "InProtection")
+        self.assertEqual((self.row(Order).trade_id, self.row(Order).received_assetid), ("5000", 8555))
+
+    def later(self, days, **steam_says):
+        with steam(steam_says.pop("offer", offer(3)), **steam_says):
+            service.advance(1, at=naive_now() + timedelta(days=days))
+        return self.row(Order).status, db.session.get(SimulatedPayment, "sim_1").state
+
+    def test_sale(self):
+        self.deliver()
+        self.assertEqual(self.later(8.1), ("Released", "released"))
+
+    def test_decline(self):
+        self.sale(m.OFFER_SENT, trade_offer_id=99)
+        self.assertEqual(self.later(0, offer=offer(7)), ("Refunded", "refunded"))
+
+    def test_expiry(self):
+        self.sale(m.SELLER_ACCEPTED)
+        self.assertEqual(self.later(1), ("Refunded", "refunded"))
+
+    def test_reversal_on_day_6_while_the_offer_still_looks_accepted(self):
+        self.deliver()
+        self.assertEqual(self.later(6, status=12), ("Refunded", "refunded"))
+
+    def test_trade_status_silent_means_no_payment(self):
+        self.deliver()
+        self.assertEqual(self.later(8.1, status=1), ("InProtection", "held"))
+        self.assertEqual(self.later(12, status=1), ("Frozen", "held"))
+
+    def test_item_leaving_the_buyer_freezes(self):
+        self.deliver()  # the item is seen in the buyer's inventory
+        self.assertEqual(self.later(3, buyer_has=()), ("Frozen", "held"))
+
+    def test_item_never_seen_or_private_says_nothing(self):
+        self.sale(m.OFFER_SENT, trade_offer_id=99)
+        self.assertEqual(self.later(1, buyer_has=())[0], "InProtection")
+        self.assertEqual(self.later(2, buyer_has=None)[0], "InProtection")
+
+    def test_one_reversal_checks_the_sellers_other_sales_at_once(self):
+        self.deliver()
+        db.session.add(Listing(id=2, seller_id=SELLER, asset_id=db.session.query(Asset).first().id,
+                               assetid=555, price=100, icon_url="i", status="Sold"))
+        db.session.add(SimulatedPayment(reference="sim_2", buyer_id=BUYER, seller_id=SELLER, amount=100,
+                                        state="held"))
+        db.session.add(Order(id=2, buyer_id=BUYER, seller_id=SELLER, listing_id=2, amount=100,
+                             payment_reference="sim_2", status=m.IN_PROTECTION, trade_offer_id=98,
+                             trade_id="5000", funded_at=naive_now(), delivered_at=naive_now()))
+        db.session.commit()
+        with steam(offer(3), status=12):
+            service.advance(1)
+        self.assertEqual((self.row(Order).status, self.row(Order, 2).status), ("Refunded", "Refunded"))
+
+    def test_buyer_report_freezes_only_their_own_delivered_order(self):
+        self.deliver()
+        report = {"reason": "not_received"}
+        with steam(offer(3)):
+            self.assertEqual(self.post(self.seller, "/api/report-problem/1", json=report).status_code, 403)
+            self.assertEqual(self.post(self.buyer, "/api/report-problem/1", json={"reason": "x"}).status_code, 400)
+            self.assertEqual(self.post(self.buyer, "/api/report-problem/1", json=report).status_code, 200)
+        self.assertEqual(self.row(Order).status, "Frozen")
+        self.assertEqual(db.session.get(SimulatedPayment, "sim_1").state, "held")
+        self.assertIn(b"Frozen", self.get(self.buyer, "/my-purchases").data)
+
+
 class RandomMessages(AppTestCase):
     """Anyone sends anything, in any order, any number of times, while time passes."""
 
@@ -149,7 +235,7 @@ class RandomMessages(AppTestCase):
         # Weighted towards the seller and towards little time passing, so that sales also get far
         client = rng.choice((self.seller, self.seller, self.seller, self.buyer, self.stranger))
         offer_id = rng.choice(("98", "99", "99", "99"))
-        choice = rng.choice((0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 5, 6))
+        choice = rng.choice((0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 5, 6, 7))
         if choice == 0:
             self.post(client, "/api/buy-listing", json={"listing_id": 1})
         elif choice == 1:
@@ -165,8 +251,10 @@ class RandomMessages(AppTestCase):
             self.post(client, "/my-listings/delete", data={"listing_id": 1})
         elif choice == 5:
             service.advance(order_id, at=naive_now() + timedelta(hours=rng.choice((0, 0, 0, 0, 13, 200, 300, 800))))
-        elif rng.random() < 0.1:
+        elif choice == 6 and rng.random() < 0.1:
             service.freeze(order_id, "test")
+        elif choice == 7 and rng.random() < 0.2:
+            self.post(client, f"/api/report-problem/{order_id}", json={"reason": "reverted"})
 
     def check_invariants(self):
         db.session.expire_all()
@@ -202,7 +290,8 @@ class RandomMessages(AppTestCase):
                     latest = db.session.query(db.func.max(Order.id)).scalar() or 1
                     says = rng.choice((None, {}, offer(2), offer(2), offer(3), offer(3), offer(7), offer(9),
                                        offer(3, assetid="1")))
-                    with steam(says):
+                    with steam(says, status=rng.choice((3, 3, 3, 3, 12, 1)),
+                               buyer_has=rng.choice((("8555",), ("8555",), (), None))):
                         if Order.query.count() or rng.random() < 0.5:
                             if db.session.get(Order, latest):
                                 self.message(rng, latest)

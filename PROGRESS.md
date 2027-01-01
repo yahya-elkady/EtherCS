@@ -8,7 +8,7 @@ Order: 1, 2, 3, 6, 7, 8, 9, 10, 11. Steps 4, 5 and 12 wait for your go-ahead.
 | 1. Close the holes | Done (one bullet held, question 1) | `step-1-close-holes` |
 | 2. Foundation | Built; no CI run has appeared | `step-2-foundation` |
 | 3. Order state machine | Done | `step-3-order-states` |
-| 6. Prove the trade | Next | – |
+| 6. Prove the trade | Stage 1 built; needs two Steam test accounts | `step-6-prove-trade` |
 | 7, 8, 9, 10, 11 | Not started | – |
 
 Each step's branch is pushed to `origin` when the step ends (asked on 31 December 2026). Nothing is merged. Each step's branch starts from the previous step's branch.
@@ -93,6 +93,22 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 **Your database is upgraded** (31 December 2026). Your one old sale, already a success, is in `orders` as `Released`; listings are unchanged and `transactions` is kept. A backup from just before is in `..\backups`.
 
 **Limit until Step 6:** Steam's offer still looks accepted after a reversal, so this code can miss one. Money is simulated.
+
+## Step 6: prove the trade (31 December 2026)
+
+**Changed**
+- After an offer is accepted the server watches the trade with `GetTradeStatus`, not only the offer. A reversal refunds the buyer and immediately checks both parties' other protected orders.
+- Release needs the offer still accepted and the trade complete. Silence freezes the order after 3 days.
+- If the item was seen in the buyer's inventory and then leaves it while protected, the order is frozen.
+- A buyer can report "never arrived" or "reversed"; if Steam still says delivered, the order is frozen.
+- Tests can no longer reach the real Steam.
+
+**Tests:** 62 passed, including sale, decline, expiry and a day-6 reversal against a pretend Steam.
+
+**Not done, needs you**
+- Run a sale, decline, expiry and day-6 reversal with two real accounts. Check that a reversed trade really shows status 12, and whether a protected item appears in the buyer's public inventory.
+- Stages 2 (TLSNotary) and 3 (independent verifiers) are not built. The plan allows stage 1 on testnet only, so they block real money.
+- Matching float and seed on the delivered item follows Step 8.
 
 ## Questions for you
 
