@@ -11,6 +11,12 @@ Order: 1, 2, 3, 6, 7, 8, 9, 10, 11. Steps 4, 5 and 12 wait for your go-ahead.
 
 Nothing is pushed or merged. Each step's branch starts from the previous step's branch.
 
+## Extra requirements (added 31 December 2026)
+
+**Frontend, in Step 9:** redesign every page, not only the market. First write `DESIGN.md` with colors, type, spacing and shared components, then use it everywhere. Dark theme, item images as the focus, works on phone and desktop. Every page needs loading, empty and error states. Check each page in a real browser at phone and desktop widths, and save screenshots. Do not copy another site's design.
+
+**Final check, after Step 11:** production Docker setup, HTTPS settings, backups, error monitoring and `DEPLOY.md`. Test the full flow in a browser from login to completed order, with a fake Steam login that exists in test mode only. Then write `SHIP_CHECKLIST.md` listing what still blocks a real launch.
+
 ## Step 1: close the holes (31 December 2026)
 
 **Changed**
