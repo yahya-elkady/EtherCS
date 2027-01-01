@@ -83,3 +83,7 @@ ruff check .
 ```
 
 After changing `ethercs/models.py`, add a migration with `flask --app app db migrate -m "what changed"`.
+
+## Browser extension
+
+The extension lives in its own repository. Set `EXTENSION_ID` if yours differs from the unpacked development ID. Sellers without it can send the offer by hand from My Sales.

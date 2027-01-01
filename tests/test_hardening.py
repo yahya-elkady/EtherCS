@@ -10,7 +10,6 @@ from ethercs.escrow import payments as escrow
 from ethercs.listings import routes as listing_routes
 from ethercs.models import SimulatedPayment, naive_now
 from ethercs.orders import offers, service
-from ethercs.security import EXTENSION_ORIGIN
 
 CLAIMED = f"https://steamcommunity.com/openid/id/{STEAM_ID[SELLER]}"
 
@@ -23,6 +22,9 @@ def login_response(issued=None, **changes):
             "openid.response_nonce": issued.strftime("%Y-%m-%dT%H:%M:%SZ") + "abc",
             "openid.signed": "signed,op_endpoint,claimed_id,identity,return_to,response_nonce"}
     return {**args, **changes}
+
+
+EXTENSION_ORIGIN = "chrome-extension://knfiljkpnoalgndfebfmninnafckckbf"
 
 
 class Login(AppTestCase):

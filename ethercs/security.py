@@ -7,9 +7,8 @@ from flask import current_app, jsonify, request, session
 
 from ethercs.cache import cache
 
-EXTENSION_ORIGIN = "chrome-extension://knfiljkpnoalgndfebfmninnafckckbf"
-# The extension has no CSRF token, so it may only write here
-EXTENSION_PATHS = {"/api/me/process-matching-offers"}
+# The extension has no CSRF token, so it may only write here. Both only make the server ask Steam.
+EXTENSION_PATHS = {"/api/me/process-matching-offers", "/api/me/trade-sent"}
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 # Limited even though they are GET requests
 LIMITED_GETS = {"/login", "/after-login"}
@@ -29,12 +28,19 @@ def _rate_limited():
     return hits > current_app.config["RATE_LIMIT_PER_MINUTE"]
 
 
+def _from_extension(origin):
+    if origin == f"chrome-extension://{current_app.config['EXTENSION_ID']}":
+        return True
+    # Firefox gives each install a random origin. A web page cannot send this header cross-site.
+    return origin.startswith("moz-extension://") and request.headers.get("X-EtherCS-Extension") == "1"
+
+
 def _cross_site():
     if request.method in SAFE_METHODS:
         return False
 
     origin = request.headers.get("Origin")
-    if origin == EXTENSION_ORIGIN:
+    if origin and _from_extension(origin):
         return request.path.rstrip("/") not in EXTENSION_PATHS
     if origin != f"{request.scheme}://{request.host}":
         return True

@@ -1,131 +1,61 @@
-/* Extension ID for EtherCS, used to send messages to the background script */
-const EXTENSION_ID = "knfiljkpnoalgndfebfmninnafckckbf";
-
-/*
-  Checks if the EtherCS extension is installed and responding.
-  Calls the provided callback with a boolean indicating installation status
-  and the extension's response if available.
-*/
-function checkExtensionInstalled(callback) {
-  chrome.runtime.sendMessage(EXTENSION_ID, { type: "ping_extension" }, response => {
-    const isInstalled = !chrome.runtime.lastError && response?.status === 200;
-    callback(isInstalled, response);
-  });
-}
-
-/*
-  Sends a fetch request to the specified URL (defaults to POST),
-  optionally with a JSON body, then reloads the page on completion.
-*/
-async function reloadOnCompletion(url, method = "POST", body = null) {
-  await fetch(url, {
-    method,
+// Posts, shows the server's reason if it refuses, and reloads.
+async function postAndReload(url, body = null) {
+  const res = await fetch(url, {
+    method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content
     },
     ...(body && { body: JSON.stringify(body) })
-  }).then(async (res) => {
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      alert(data.message || "Something went wrong.");
-    }
-    window.location.reload();
   });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    alert(data.message || "Something went wrong.");
+  }
+  window.location.reload();
 }
 
-/* 
-  Handle Accept Trade button clicks:
-  - Checks if the extension is installed.
-  - If installed, calls backend API to accept trade.
-  - Reloads the page after backend call.
-*/
 document.querySelectorAll(".accept-trade-btn").forEach(button => {
-  button.addEventListener("click", () => {
-    const transactionId = button.dataset.id;
+  button.addEventListener("click", () => postAndReload(`/api/accept-trade/${button.dataset.id}`));
+});
 
-    checkExtensionInstalled(isInstalled => {
-      if (!isInstalled) {
-        alert("You need the EtherCS extension installed to accept this sale.");
-        return;
-      }
-
-      reloadOnCompletion(`/api/accept-trade/${transactionId}`);
-    });
+// The page only names the order. The extension fetches it, shows it and asks the seller to confirm.
+document.querySelectorAll(".send-trade-btn").forEach(button => {
+  button.addEventListener("click", async () => {
+    const response = await askExtension({ type: "send_trade_offer", orderId: Number(button.dataset.id) });
+    if (response?.status !== 202) {
+      alert(response?.error || "The EtherCS extension did not answer. Install it, or send the offer by hand.");
+      return;
+    }
+    // The seller comes back from the extension's window
+    window.addEventListener("focus", () => window.location.reload(), { once: true });
   });
 });
 
-/* 
-  Handle Send Trade button clicks:
-  - Checks if the extension is installed.
-  - Fetches trade details from backend.
-  - Sends a trade offer using the extension.
-  - If the trade requires confirmation, prompts user to confirm.
-  - Sends response status to backend and reloads page.
-*/
-document.querySelectorAll(".send-trade-btn").forEach(button => {
+document.querySelectorAll(".manual-trade-btn").forEach(button => {
   button.addEventListener("click", async () => {
-    const transactionId = button.dataset.id;
+    const res = await fetch(`/api/get-trade-payload/${button.dataset.id}`);
+    const data = await res.json().catch(() => ({}));
+    if (!data.success) {
+      alert(data.message || "Could not load the trade details.");
+      return;
+    }
+    const panel = button.nextElementSibling;
+    panel.querySelector(".manual-link").href = data.payload.trade_url;
+    panel.hidden = false;
+  });
+});
 
-    checkExtensionInstalled(async (isInstalled) => {
-      if (!isInstalled) {
-        alert("You need the EtherCS extension installed to send this trade.");
-        return;
-      }
-
-      try {
-        const res = await fetch(`/api/get-trade-payload/${transactionId}`);
-        const tradePayload = await res.json();
-        if (!tradePayload.success) throw new Error("Failed to get trade details.");
-
-        const {
-          item_assetid,
-          buyer_steam_id,
-          buyer_trade_token,
-          message
-        } = tradePayload.payload;
-
-        chrome.runtime.sendMessage(
-          EXTENSION_ID,
-          {
-            type: "send_trade_offer",
-            payload: {
-              toSteamID64: buyer_steam_id,
-              tradeToken: buyer_trade_token,
-              message,
-              assetIDsToGive: [item_assetid],
-              assetIDsToReceive: [],
-              forceEnglish: false
-            }
-          },
-          async (response) => {
-            console.log("Trade offer response:", response);
-
-            const needsConfirmation = response?.json?.needs_mobile_confirmation || response?.json?.needs_email_confirmation;
-            let proceed = true;
-
-            /*
-              Later on will ping the extension
-              to check if user has confirmed the
-              trade offer through mobile/email
-            */
-            if (needsConfirmation) {
-              proceed = confirm("You need to confirm the trade in your Steam app or email. Click OK after confirming.");
-            }
-
-            if (proceed) {
-              await reloadOnCompletion("/api/send-trade-response", "POST", {
-                transaction_id: transactionId,
-                status: response.status === 200 ? "success" : "error",
-                trade_offer_id: response?.json?.tradeofferid || null,
-                error: response?.error || null
-              });
-            }
-          }
-        );
-      } catch (err) {
-        alert(err.message);
-      }
+document.querySelectorAll(".manual-submit").forEach(button => {
+  button.addEventListener("click", () => {
+    const value = button.closest("li").querySelector(".manual-offer").value.trim();
+    const offerId = value.match(/(?:tradeoffer\/)?(\d{6,19})\/?$/)?.[1];
+    if (!offerId) {
+      alert("Paste the offer's address or its number.");
+      return;
+    }
+    postAndReload("/api/send-trade-response", {
+      transaction_id: button.dataset.id, status: "success", trade_offer_id: offerId
     });
   });
 });

@@ -70,20 +70,54 @@ def get_order_by_offer_id(offer_id, seller_id):
 
 
 def build_trade_payload(order_id):
+    """Everything a seller needs to send the offer, by hand or with the extension."""
     row = (db.session
-           .query(Listing.assetid, User.steam_id, User.trade_link)
-           .join(Order, Order.listing_id == Listing.id)
+           .query(Order.amount, Order.seller_id, Listing.assetid, Listing.icon_url, Asset.name,
+                  User.steam_id, User.trade_link, User.display_name)
+           .join(Listing, Order.listing_id == Listing.id)
+           .join(Asset, Listing.asset_id == Asset.id)
            .join(User, User.id == Order.buyer_id)
            .filter(Order.id == order_id)
            .first())
     if not row or not row.trade_link:
         return None
 
-    partner_id, trade_token = parse_trade_link(decrypt(row.trade_link))
+    trade_url = decrypt(row.trade_link)
+    partner_id, trade_token = parse_trade_link(trade_url)
     return {
+        "order_id": order_id,
+        "price": str(row.amount),
+        "item_name": row.name,
+        "icon_url": row.icon_url,
         "item_assetid": str(row.assetid),
+        "buyer_name": row.display_name,
         "buyer_steam_id": str(row.steam_id),
         "buyer_partner_id": str(partner_id),
         "buyer_trade_token": trade_token,
+        "trade_url": trade_url,
+        "seller_steam_id": str(db.session.get(User, row.seller_id).steam_id),
         "message": f"EtherCS - Order #{order_id}",
     }
+
+
+def _open_orders(mine, user_id):
+    return (db.session
+            .query(Order, Asset.name, Listing.assetid, User.steam_id)
+            .join(Listing, Order.listing_id == Listing.id)
+            .join(Asset, Listing.asset_id == Asset.id)
+            .join(User, User.id == Order.seller_id)
+            .filter(mine == user_id, Order.status.in_(m.OPEN))
+            .order_by(Order.id.desc())
+            .all())
+
+
+def extension_status(user_id):
+    """What the extension popup shows, and what a buyer needs to check an incoming offer."""
+    def view(order, name, assetid, seller_steam_id):
+        return {"order_id": order.id, "item_name": name, "status": order.status,
+                "status_label": STATUS_LABELS[order.status],
+                "offer_id": str(order.trade_offer_id) if order.trade_offer_id else None,
+                "item_assetid": str(assetid), "seller_steam_id": str(seller_steam_id)}
+
+    return {"sales": [view(*row) for row in _open_orders(Order.seller_id, user_id)],
+            "purchases": [view(*row) for row in _open_orders(Order.buyer_id, user_id)]}

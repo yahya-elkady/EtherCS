@@ -13,7 +13,17 @@
             {% if sale.status == "Funded" %}
                 <button class="accept-trade-btn" data-id="{{ sale.order_id }}">Accept Offer</button>
             {% elif sale.status == "SellerAccepted" and not sale.trade_offer_id %}
-                <button class="send-trade-btn" data-id="{{ sale.order_id }}">Send Trade</button>
+                <button class="send-trade-btn" data-id="{{ sale.order_id }}">Send with the extension</button>
+                <button class="manual-trade-btn" data-id="{{ sale.order_id }}">Send by hand (phone or no extension)</button>
+                <div class="manual-trade" hidden>
+                    <ol>
+                        <li><a class="manual-link" target="_blank" rel="noopener">Open a trade offer to {{ sale.other_name }}</a>. It opens in Steam.</li>
+                        <li>Add only <strong>{{ sale.market_name }}</strong> from your inventory, ask for nothing, and send it.</li>
+                        <li>Open the offer you sent and paste its address or number here:
+                            <input class="manual-offer" inputmode="url" placeholder="steamcommunity.com/tradeoffer/…">
+                            <button class="manual-submit" data-id="{{ sale.order_id }}">I sent it</button></li>
+                    </ol>
+                </div>
             {% elif sale.status == "SellerAccepted" %}
                 <p>Checking your offer with Steam. Confirm it in the Steam app if asked.</p>
             {% elif sale.status == "OfferSent" %}
@@ -29,5 +39,6 @@
 {% endblock %}
 
 {% block scripts %}
+    <script src="{{ url_for('static', filename='js/extension.js') }}"></script>
     <script src="{{ url_for('static', filename='js/my-sales.js') }}"></script>
 {% endblock %}
