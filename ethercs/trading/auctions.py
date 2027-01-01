@@ -28,8 +28,9 @@ def minimum_bid(listing):
 
 def start(listing_id, seller_id, hours):
     listing = db.session.get(Listing, listing_id)
-    if (not listing or listing.seller_id != seller_id or listing.status != "Active" or listing.auction_ends_at
-            or not MIN_HOURS <= hours <= MAX_HOURS):
+    if payments.on_chain() or not MIN_HOURS <= hours <= MAX_HOURS:
+        return False
+    if not listing or listing.seller_id != seller_id or listing.status != "Active" or listing.auction_ends_at:
         return False
     listing.auction_ends_at = naive_now() + timedelta(hours=hours)
     db.session.commit()

@@ -70,6 +70,21 @@ def resolve_order(order_id, move, reason):
         raise click.ClickException("Only a frozen order can be decided")
 
 
+@click.command("clear-mismatch")
+@with_appcontext
+def clear_mismatch_command():
+    """Allow new orders again, after a person has found out why the chain check failed."""
+    from ethercs.models import Flag, db
+    flag = db.session.get(Flag, "chain_mismatch")
+    if not flag:
+        click.echo("Nothing to clear")
+        return
+    click.echo(flag.detail)
+    db.session.delete(flag)
+    db.session.commit()
+    click.echo("Cleared")
+
+
 @click.command("make-staff")
 @click.argument("user_id", type=int)
 @click.argument("role", type=click.Choice(["support", "admin", "none"]))
@@ -86,5 +101,5 @@ def make_staff_command(user_id, role):
 
 
 def register_commands(app):
-    for command in (catalog, make_staff_command, orders, seed_command, worker_command):
+    for command in (catalog, clear_mismatch_command, make_staff_command, orders, seed_command, worker_command):
         app.cli.add_command(command)

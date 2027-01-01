@@ -1,13 +1,15 @@
 """
 The one place money is moved: start, confirm, refund, release.
 
-Payments are simulated until the escrow contract (plan Steps 4 and 5) replaces this class.
-None of these methods commit; the caller commits them together with the order change.
+PAYMENT_BACKEND picks what is behind it: "simulated" (the default) or "chain", the escrow
+contract on a test network. None of these methods commit; the caller commits them together
+with the order change.
 """
 import uuid
 
 from flask import current_app
 
+from ethercs.escrow.chain import ChainPayments
 from ethercs.models import SimulatedPayment, db
 
 
@@ -50,4 +52,35 @@ class SimulatedPayments:
         return bool(payment) and payment.state == to_state
 
 
-payments = SimulatedPayments()
+class Payments:
+    """The interface the rest of the app uses."""
+
+    def __init__(self):
+        self._simulated, self._chain = SimulatedPayments(), ChainPayments()
+
+    def on_chain(self):
+        return current_app.config.get("PAYMENT_BACKEND") == "chain"
+
+    def _backend(self):
+        return self._chain if self.on_chain() else self._simulated
+
+    def available(self):
+        return self._backend().available()
+
+    def start(self, buyer_id, seller_id, amount):
+        return self._backend().start(buyer_id, seller_id, amount)
+
+    def confirm(self, reference):
+        return self._backend().confirm(reference)
+
+    def release(self, reference):
+        return self._backend().release(reference)
+
+    def refund(self, reference):
+        return self._backend().refund(reference)
+
+    def submit(self, reference):
+        return self._chain.submit(reference)
+
+
+payments = Payments()

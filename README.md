@@ -6,7 +6,7 @@ EtherCS is a prototype peer-to-peer marketplace for CS2 (Counter-Strike 2) items
 - **Flask (Python)** backend in the `ethercs/` package: `auth`, `listings`, `orders`, `escrow`, `steam`, `catalog`, `admin`.
 - **MySQL** for users, assets, listings and transactions.
 - **Frontend:** HTML templates, HTML forms and JavaScript.
-- **Web3:** web3.py and MetaMask (see [Escrow](#escrow)).
+- **Web3:** a Solidity escrow contract, web3.py and any browser wallet (see [Escrow](#escrow)).
 - **[Browser extension](https://github.com/yahya-elkady/EtherCS-Extension)** (separate repo): the My Sales page uses it to send Steam trade offers.
 
 ## Features
@@ -17,15 +17,21 @@ EtherCS is a prototype peer-to-peer marketplace for CS2 (Counter-Strike 2) items
 
 ## Escrow
 
-Escrow is not part of checkout yet.
+Money moves through one interface, `ethercs/escrow/payments.py`. `PAYMENT_BACKEND` picks what is behind it.
 
-**Prototyped**
-- **Contract:** `ethercs/escrow/chain.py` holds its ABI and address (chain ID 137, Polygon). The Solidity source is not in this repo.
-- **web3.py functions:** balance lookup, `markSuccess`, `markFailed` and `withdrawFees`. The app does not import them, and there is none for `initiateTransaction`.
-- **MetaMask:** the Settings page connects a wallet and saves its address.
+- **`simulated`** (default): no money exists. Buying works only with `ALLOW_MOCK_PAYMENTS=1`.
+- **`chain`**: the USDC escrow contract in [contracts/](contracts/README.md), on a **test network only**
+  (Amoy or a local chain; mainnet is refused). The buyer signs one USDC authorisation and needs no POL;
+  the server submits it. An order counts as paid or paid out only when the contract says so.
 
-**Not connected yet**
-- The server cannot verify payments yet, so purchases are refused unless `ALLOW_MOCK_PAYMENTS=1` is set. Mock purchases record a placeholder transaction hash.
+Settings for `chain`: `CHAIN_ID` (80002 or 31337), `CHAIN_RPC_URL`, `ESCROW_ADDRESS`, `USDC_ADDRESS`,
+`CHAIN_VERIFIER_KEY` (a test key that holds gas), `CHAIN_BLOCK` (default `finalized`).
+
+The worker compares the contract with the database. If they disagree, new orders stop and admins are
+told; after finding the cause, run `flask --app app clear-mismatch`.
+
+Not yet on chain: offers, buy orders and auctions. Only wallets that sign for themselves (EOAs) can be
+linked, through the browser's injected wallet; WalletConnect and embedded wallets are not built.
 
 ## Trade verification
 

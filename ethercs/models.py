@@ -170,6 +170,49 @@ class Sale(db.Model):
     paint_seed = db.Column(db.Integer, nullable=True)
     sold_at = db.Column(db.DateTime, default=naive_now, nullable=False, index=True)
 
+class ListingSignature(db.Model):
+    """The seller's signed terms for an on-chain sale. Stale once the price or wallet changes."""
+    __tablename__ = "listing_signatures"
+
+    listing_id = db.Column(db.Integer, db.ForeignKey('listings.id'), primary_key=True, autoincrement=False)
+    wallet = db.Column(db.String(42), nullable=False)
+    asset_id = db.Column(db.BigInteger, nullable=False)  # the Steam assetid
+    price_units = db.Column(db.BigInteger, nullable=False)  # USDC with 6 decimals
+    fee_bps = db.Column(db.Integer, nullable=False)
+    expiry = db.Column(db.BigInteger, nullable=False)
+    nonce = db.Column(db.String(66), nullable=False)
+    signature = db.Column(db.Text, nullable=False)
+
+class ChainPayment(db.Model):
+    """The terms of one on-chain order, and the buyer's authorisation once signed."""
+    __tablename__ = "chain_payments"
+
+    reference = db.Column(db.String(66), primary_key=True)  # the order ID on chain
+    buyer_wallet = db.Column(db.String(42), nullable=False)
+    seller_wallet = db.Column(db.String(42), nullable=False)
+    asset_id = db.Column(db.BigInteger, nullable=False)
+    price_units = db.Column(db.BigInteger, nullable=False)
+    fee_bps = db.Column(db.Integer, nullable=False)
+    expiry = db.Column(db.BigInteger, nullable=False)
+    listing_nonce = db.Column(db.String(66), nullable=False)
+    seller_signature = db.Column(db.Text, nullable=False)
+    valid_before = db.Column(db.BigInteger, nullable=False)
+    usdc_auth = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+
+    def listing_terms(self):
+        """The contract's Listing struct."""
+        return (self.seller_wallet, self.asset_id, self.price_units, self.fee_bps, self.expiry,
+                bytes.fromhex(self.listing_nonce[2:]))
+
+class Flag(db.Model):
+    """A switch the system sets and a person clears."""
+    __tablename__ = "flags"
+
+    name = db.Column(db.String(40), primary_key=True)
+    detail = db.Column(db.String(500), nullable=False, default="")
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+
 class Case(db.Model):
     """A dispute or a frozen order waiting for a person."""
     __tablename__ = "cases"

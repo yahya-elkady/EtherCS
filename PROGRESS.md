@@ -206,6 +206,22 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 
 **Needs you:** a funded Amoy key, a guardian multisig, a verifier address and a fee address; then the command in `contracts/README.md`.
 
+## Step 5: wallets and payments (31 December 2026), branch `step-5-wallets`
+
+**Changed**
+- Wallets are linked by signing a message (EIP-4361); saving any text is gone.
+- `PAYMENT_BACKEND=chain`: the seller signs the listing, the buyer signs one USDC authorisation, the server submits it and pays the gas. Item ownership is checked just before.
+- The worker reads contract state at finalized blocks (instead of following events: same result, nothing to lose on restart), resends stored payments, marks deliveries, follows on-chain exits, and stops new orders if the contract and database disagree.
+- The old `app_web3` code is gone. Mainnet is refused.
+
+**Tests:** all pass, 9 of them against a local chain: a buyer with no gas pays, a closed tab or failed send loses nothing, forged signatures create no paid order. The wallet pages were clicked through in a browser against the same chain.
+
+**Not met:** "Done when" says testnet. Nothing has been sent to Amoy.
+
+**Limits:** offers, buy orders and auctions are off in chain mode; no WalletConnect or embedded wallet; keys come from the environment, not a key management service; smart-contract wallets cannot be linked.
+
+**Needs you:** deploy to Amoy (`contracts/README.md`), a test RPC address and a funded test key; then try a real wallet. Old `PRIVATE_KEY` and `INFURA_URL` lines in `.env` are no longer used.
+
 ## Questions for you
 
 1. **Steam API key setting.** Step 1 says to delete it because nothing used it. The server now uses it to verify offers, so I kept it. My suggestion: delete it in Step 6, when the extension-based check replaces it. Is that all right, or should it go now (sales then cannot settle until Step 6)?

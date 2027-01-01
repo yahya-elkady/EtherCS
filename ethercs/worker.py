@@ -12,6 +12,7 @@ from flask import current_app
 from ethercs.auth.openid import NONCE_LIFETIME
 from ethercs.cache import cache
 from ethercs.catalog.importer import import_items, read_source
+from ethercs.escrow import sync
 from ethercs.models import Order, UsedNonce, db, utcnow
 from ethercs.notifications import send_pending
 from ethercs.orders import machine, service
@@ -41,7 +42,7 @@ def refresh_catalogue():
         import_items(read_source())
 
 
-JOBS = (auctions.settle, bargains.expire, advance_orders, send_pending, purge_used_nonces,
+JOBS = (auctions.settle, bargains.expire, sync.run, advance_orders, send_pending, purge_used_nonces,
         refresh_catalogue)
 
 

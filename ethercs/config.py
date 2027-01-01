@@ -52,6 +52,16 @@ def load(environment=None):
         "ALLOW_MOCK_PAYMENTS": environment != "production" and os.getenv("ALLOW_MOCK_PAYMENTS") == "1",
         "DEVELOPER_IDS": {int(i) for i in os.getenv("DEVELOPER_IDS", "").split(",") if i.strip()},
 
+        # "simulated", or "chain": the escrow contract, on a test network only
+        "PAYMENT_BACKEND": os.getenv("PAYMENT_BACKEND") or "simulated",
+        "CHAIN_ID": int(os.getenv("CHAIN_ID") or 0),
+        "CHAIN_RPC_URL": os.getenv("CHAIN_RPC_URL"),
+        "ESCROW_ADDRESS": os.getenv("ESCROW_ADDRESS"),
+        "USDC_ADDRESS": os.getenv("USDC_ADDRESS"),
+        # Test networks only. Mainnet would need a key held by a key management service
+        "CHAIN_VERIFIER_KEY": os.getenv("CHAIN_VERIFIER_KEY"),
+        "CHAIN_BLOCK": os.getenv("CHAIN_BLOCK") or "finalized",
+
         # The browser extension's ID. A store release gets its own; this is the unpacked one.
         "EXTENSION_ID": os.getenv("EXTENSION_ID") or "knfiljkpnoalgndfebfmninnafckckbf",
 

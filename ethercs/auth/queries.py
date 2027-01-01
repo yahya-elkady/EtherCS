@@ -65,7 +65,7 @@ def update_user_settings(user_id, setting, value):
     if not user:
         return False
 
-    if setting not in {"trade_link", "steam_api_key", "wallet_address"}:
+    if setting not in {"trade_link", "steam_api_key"}:
         return False
 
     setattr(user, setting, value)

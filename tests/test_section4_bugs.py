@@ -2,7 +2,7 @@
 checked at commit bcd285b before the code moved into the ethercs package."""
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from support import BUYER, SELLER, STRANGER, AppTestCase, Listing, Order, User, db, inventory
 
@@ -113,18 +113,16 @@ class Section4Bugs(AppTestCase):
         self.assertLess(first, second)
 
     def test_bug_16_signed_transactions_can_be_sent(self):
-        # signs with the throwaway test key; nothing leaves this machine
-        built = {"to": "0x" + "22" * 20, "value": 0, "gas": 21000, "gasPrice": 1, "nonce": 0,
-                 "chainId": 137, "data": "0x"}
-        with patch.object(chain, "contract") as contract, \
-             patch.object(chain.w3.eth, "get_transaction_count", return_value=0), \
-             patch.object(chain.w3.eth, "send_raw_transaction", return_value=b"\x01" * 32) as send:
-            for name in ("markSuccess", "markFailed", "withdrawFees"):
-                getattr(contract.functions, name).return_value.build_transaction.return_value = built
-            chain.mark_success(1)
-            chain.mark_failed(1)
-            chain.withdraw_fees("0x" + "22" * 20)
-        self.assertEqual(send.call_count, 3)
+        # signs with a key made here; nothing leaves this machine
+        node = chain.Chain.__new__(chain.Chain)
+        node.id, node.w3 = 31337, MagicMock()
+        node.w3.eth.get_transaction_count.return_value = 0
+        call = MagicMock()
+        call.build_transaction.return_value = {"to": "0x" + "22" * 20, "value": 0, "gas": 21000, "gasPrice": 1,
+                                               "nonce": 0, "chainId": 31337, "data": "0x"}
+        with patch.dict(self.app.config, {"CHAIN_VERIFIER_KEY": "0x" + "11" * 32}):
+            self.assertTrue(node.send(call))
+        node.w3.eth.send_raw_transaction.assert_called_once()
 
 
 if __name__ == "__main__":

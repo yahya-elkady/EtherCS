@@ -36,6 +36,7 @@ def create_app(environment=None, overrides=None):
     from ethercs.admin.routes import bp as admin
     from ethercs.auth.routes import bp as auth
     from ethercs.commands import register_commands
+    from ethercs.escrow.routes import bp as escrow
     from ethercs.listings.routes import bp as listings
     from ethercs.models import Notification
     from ethercs.orders.routes import bp as orders
@@ -77,7 +78,7 @@ def create_app(environment=None, overrides=None):
     app.after_request(security_headers)
     app.jinja_env.globals["csrf_token"] = csrf_token  # also inside imported macros
 
-    for blueprint in (auth, listings, orders, trading, support, admin):
+    for blueprint in (auth, listings, orders, trading, support, escrow, admin):
         app.register_blueprint(blueprint)
     register_commands(app)
     register_error_pages(app)

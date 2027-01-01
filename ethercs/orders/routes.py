@@ -1,10 +1,11 @@
 import re
 
-from flask import Blueprint, abort, jsonify, render_template, request, session
+from flask import Blueprint, abort, jsonify, render_template, request, session, url_for
 
 from ethercs.auth.decorators import authorization_required, login_required
 from ethercs.auth.queries import get_user_by_user_id
 from ethercs.escrow.payments import payments
+from ethercs.escrow.routes import signature_for
 from ethercs.listings.queries import get_listing_by_id
 from ethercs.models import Case
 from ethercs.orders import machine as m
@@ -44,6 +45,7 @@ def order_page(order_id):
     return render_template("order.html", user=get_user_by_user_id(user_id), order=order_view(order, selling),
                            selling=selling, steps=timeline(order), deadline=next_deadline(order),
                            receives=seller_gets(order.amount, order.fee_bps),
+                           on_chain=payments.on_chain(),
                            case=Case.query.filter_by(order_id=order_id).order_by(Case.id.desc()).first())
 
 
@@ -86,9 +88,18 @@ def buy_listing():
     if not get_user_by_user_id(buyer_id).trade_link:
         return jsonify(success=False, message="Save your trade link in Settings first"), 400
 
-    result, _ = service.place_order(listing_id, buyer_id)
+    if payments.on_chain():
+        seller = get_user_by_user_id(listing.seller_id)
+        if not get_user_by_user_id(buyer_id).wallet_address:
+            return jsonify(success=False, message="Link your wallet in Settings first"), 400
+        if not signature_for(listing, seller):
+            return jsonify(success=False, message="The seller has not signed this listing yet"), 409
+
+    result, order_id = service.place_order(listing_id, buyer_id)
     if result == "unavailable":
         return jsonify(success=False, message="Listing is no longer available"), 409
+    if result == "unpaid" and payments.on_chain():
+        return jsonify(success=True, pay_url=url_for("orders.order_page", order_id=order_id))
     if result == "unpaid":
         return jsonify(success=False, message="Payment not received yet. The item is held for 15 minutes"), 402
 

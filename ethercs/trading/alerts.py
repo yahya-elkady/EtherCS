@@ -37,7 +37,7 @@ def matches(query_string, listing_id):
 def fill_buy_orders(listing_id):
     """Buys the listing for the highest buy order that fits it, oldest first among equals."""
     listing = db.session.get(Listing, listing_id)
-    if not payments.available() or listing.status != "Active":
+    if payments.on_chain() or not payments.available() or listing.status != "Active":
         return None
 
     query = (BuyOrder.query.join(User, User.id == BuyOrder.user_id)

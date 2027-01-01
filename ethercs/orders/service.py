@@ -107,6 +107,11 @@ def _settle(order_id, from_status, move, note):
     return True
 
 
+def follow_chain(order_id, from_status, move):
+    """The contract already paid someone (an exit or the guardian), so the order follows it."""
+    return _settle(order_id, from_status, move, f"Settled on chain ({move})")
+
+
 def accept(order_id):
     """The seller agrees to deliver."""
     advance(order_id)  # a deadline that has passed applies first
