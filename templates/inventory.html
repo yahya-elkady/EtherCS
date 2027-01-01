@@ -13,6 +13,7 @@
           
           {% if item.tradable == 1 %}
             <form action="{{ url_for('list_item') }}" method="post">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
               <input type="hidden" name="assetid" value="{{ item.assetid }}">
 

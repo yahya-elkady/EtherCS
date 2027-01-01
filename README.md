@@ -47,6 +47,7 @@ You need Python 3.12+ and a MySQL database.
    - `FERNET_KEY` (a Fernet encryption key)
    - `STEAM_API_KEY`
    - `PRIVATE_KEY` and `INFURA_URL` (only for `app_web3.py`)
+   - `BASE_URL` (optional, defaults to `http://ethercs.com:3000`)
    - `ALLOW_MOCK_PAYMENTS=1` (optional, local testing only: lets Buy succeed without a payment)
 
 3. Create the log folder.

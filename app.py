@@ -6,7 +6,9 @@ from app_config import Config
 from app_encryption import encrypt, decrypt
 from app_steam import parse_and_sort_inventory, validate_trade_url
 from app_offers import offer_outcome
-from app_models import db
+from app_security import protect_request, csrf_token, EXTENSION_ORIGIN
+from app_payments import payments
+from app_models import db, UsedNonce
 from app_db import (
     is_user, update_last_login, create_user, get_user_by_user_id, get_user_by_steam_id,
     insert_listing, build_listings_by_seller, update_listing_price, remove_listing,
@@ -17,8 +19,11 @@ from app_db import (
     is_listing
 )
 
+from datetime import datetime, timedelta, UTC
 from decimal import Decimal, InvalidOperation
 from functools import wraps
+from sqlalchemy.exc import IntegrityError
+import hashlib
 import re
 import requests
 import logging
@@ -32,9 +37,8 @@ logging.basicConfig(
 
 # CONSTANTS
 STEAM_OPENID_URL = "https://steamcommunity.com/openid/login"
-BASE_URL = "http://ethercs.com:3000"
+BASE_URL = Config.BASE_URL
 DEVELOPER_IDS = {1, 2}
-EXTENSION_ORIGIN = "chrome-extension://knfiljkpnoalgndfebfmninnafckckbf"
 CLAIMED_ID_PATTERN = re.compile(r"https://steamcommunity\.com/openid/id/(\d{17})")
 MAX_PRICE = Decimal("99999999.99")
 
@@ -46,20 +50,8 @@ migrate = Migrate(app, db) # Initialize Flask-Migrates
 with app.app_context():
     db.create_all()
 
-@app.before_request
-def block_cross_site_writes():
-    """State-changing requests must come from this site, or from the extension (API only)."""
-    if request.method in ("GET", "HEAD", "OPTIONS"):
-        return None
-
-    origin = request.headers.get("Origin")
-    if origin == f"{request.scheme}://{request.host}":
-        return None
-    if origin == EXTENSION_ORIGIN and request.path.startswith("/api/"):
-        return None
-
-    logging.warning("Blocked cross-site %s to %s", request.method, request.path)
-    return jsonify(success=False, reason="Cross-site request blocked"), 403
+app.before_request(protect_request)
+app.context_processor(lambda: {"csrf_token": csrf_token})
 
 def parse_price(raw):
     try:
@@ -154,6 +146,15 @@ def my_listings():
     listings = build_listings_by_seller(user.id)
     return render_template("my-listings.html", user=user, listings=listings)
 
+def listing_error(listing_id):
+    """Why the logged-in user may not change this listing, or None."""
+    listing = get_listing_by_id(listing_id)
+    if not listing:
+        return "Listing not found", 404
+    if listing.seller_id != session.get('user_id'):
+        return "This is not your listing", 403
+    return None
+
 @app.route("/my-listings/edit", methods=['POST'])
 @login_required
 def my_listings_edit():
@@ -162,8 +163,11 @@ def my_listings_edit():
     if listing_id is None or new_price is None:
         return "Invalid", 400
 
+    error = listing_error(listing_id)
+    if error:
+        return error
     if not update_listing_price(listing_id, session.get('user_id'), new_price):
-        return "Listing not found or can no longer be edited", 404
+        return "Listing can no longer be edited", 409
     return redirect(url_for('my_listings'))
 
 @app.route("/my-listings/delete", methods=['POST'])
@@ -173,8 +177,11 @@ def my_listings_delete():
     if listing_id is None:
         return "Invalid", 400
 
+    error = listing_error(listing_id)
+    if error:
+        return error
     if not remove_listing(listing_id, session.get('user_id')):
-        return "Listing not found or can no longer be deleted", 404
+        return "Listing can no longer be deleted", 409
     return redirect(url_for('my_listings'))
 
 @app.route("/my-sales")
@@ -249,7 +256,26 @@ def verify_steam_login(args):
 
     if "is_valid:true" not in response.text.split():
         return None
+    if not use_nonce(args.get("openid.response_nonce", "")):
+        return None
     return match.group(1)
+
+def use_nonce(nonce):
+    """Each Steam login response works once, and only shortly after Steam issued it."""
+    try:
+        issued = datetime.strptime(nonce[:20], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    except ValueError:
+        return False
+    if abs(datetime.now(UTC) - issued) > timedelta(minutes=5):
+        return False
+
+    db.session.add(UsedNonce(digest=hashlib.sha256(nonce.encode()).hexdigest()))
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return False
+    return True
 
 @app.route("/after-login")
 def after_login():
@@ -299,7 +325,7 @@ def save_user_settings():
 
     user_id = session.get("user_id")
     
-    valid_settings = {"steam_api_key", "trade_link", "wallet_address", "trade_access_token"}
+    valid_settings = {"steam_api_key", "trade_link", "wallet_address"}
     if setting not in valid_settings:
         return jsonify({"message": "Invalid setting"}), 400
 
@@ -308,7 +334,7 @@ def save_user_settings():
     if value and setting == "wallet_address" and not re.fullmatch(r"0x[0-9a-fA-F]{40}", value):
         return jsonify({"message": "Invalid wallet address"}), 400
 
-    if setting in {"steam_api_key", "trade_link", "trade_access_token"}:
+    if setting in {"steam_api_key", "trade_link"}:
         value = None if value == '' else encrypt(value)
     else:
         value = None if value == '' else value
@@ -327,8 +353,8 @@ def buy_listing():
     except (TypeError, ValueError):
         return jsonify(success=False, message="Invalid listing"), 400
 
-    # No on-chain verification exists yet, so purchases are refused unless mock payments are enabled
-    if not app.config.get("ALLOW_MOCK_PAYMENTS"):
+    # Payments are simulated, so purchases are refused unless that is switched on
+    if not payments.available():
         return jsonify(success=False, message="Checkout is not available yet"), 503
 
     listing = get_listing_by_id(listing_id)
@@ -339,8 +365,11 @@ def buy_listing():
     if not get_user_by_user_id(buyer_id).trade_link:
         return jsonify(success=False, message="Save your trade link in Settings first"), 400
 
-    if not purchase_listing(listing_id, buyer_id, "mock"):
+    result = purchase_listing(listing_id, buyer_id)
+    if result == "unavailable":
         return jsonify(success=False, message="Listing is no longer available"), 409
+    if result == "unpaid":
+        return jsonify(success=False, message="Payment was not received"), 402
 
     return jsonify(success=True)
 
@@ -376,6 +405,9 @@ def send_trade_response():
 
     transaction_id = str(data.get("transaction_id", ""))
     trade_offer_id = str(data.get("trade_offer_id", ""))
+
+    if data.get("status") != "success":
+        return jsonify(success=False, error="Steam did not accept the trade offer"), 400
 
     if not re.fullmatch(r"\d{1,10}", transaction_id) or not re.fullmatch(r"\d{1,19}", trade_offer_id):
         return jsonify(success=False, error="Missing or invalid data"), 400

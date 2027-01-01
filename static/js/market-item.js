@@ -31,7 +31,8 @@ async function finalizePurchase(listingId) {
     await fetch("/api/buy-listing", {
         method: "POST",
         headers: {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content
         },
         body: JSON.stringify({ listing_id: listingId })
     })

@@ -1,6 +1,7 @@
 from app_models import db, User, Asset, Listing, Transaction, Notification
 from app_encryption import decrypt
 from app_steam import parse_trade_link
+from app_payments import payments
 
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -195,8 +196,11 @@ def get_asset_data_by_id(asset_id):
     return asset
 
 # === TRANSACTION RELATED ===
-def purchase_listing(listing_id, buyer_id, transaction_hash):
-    """Locks an Active listing and records the transaction in one commit."""
+def purchase_listing(listing_id, buyer_id):
+    """
+    Locks an Active listing, takes the payment and records the transaction in one commit.
+    Returns 'ok', 'unavailable' or 'unpaid'.
+    """
     # The conditional update lets only one of two simultaneous buyers succeed
     locked = (Listing
               .query
@@ -206,19 +210,24 @@ def purchase_listing(listing_id, buyer_id, transaction_hash):
               .update({'status': 'Locked'}))
     if locked != 1:
         db.session.rollback()
-        return False
+        return "unavailable"
 
     listing = get_listing_by_id(listing_id)
+    reference = payments.start(buyer_id, listing.seller_id, listing.price)
+    if not payments.confirm(reference):
+        db.session.rollback()
+        return "unpaid"
+
     db.session.add(Transaction(
         buyer_id=buyer_id,
         seller_id=listing.seller_id,
         listing_id=listing_id,
         amount=listing.price,
-        transaction_hash=transaction_hash,
+        transaction_hash=reference,
     ))
     db.session.commit()
     logging.info(f"New transaction initiated between BuyerID: {buyer_id} & SellerID: {listing.seller_id}")
-    return True
+    return "ok"
 
 def get_transaction_by_id(transaction_id):
     return (Transaction
@@ -252,10 +261,16 @@ def settle_transaction(transaction_id, outcome):
         db.session.rollback()
         return False
 
+    transaction = get_transaction_by_id(transaction_id)
+    move = payments.release if outcome == 'Success' else payments.refund
+    if not move(transaction.transaction_hash):
+        # Sales made before payments were recorded have nothing to move
+        logging.warning(f"TransactionID: {transaction_id} - No held payment to settle")
+
     listing_status = 'Sold' if outcome == 'Success' else 'Active'
     (Listing
      .query
-     .filter_by(id=get_transaction_by_id(transaction_id).listing_id)
+     .filter_by(id=transaction.listing_id)
      .update({'status': listing_status}))
     db.session.commit()
     logging.info(f"TransactionID: {transaction_id} - Settled as {outcome}")
@@ -420,7 +435,7 @@ def update_user_settings(user_id, setting, value):
     if not user:
         return False
 
-    if setting not in {"trade_link", "steam_api_key", "wallet_address", "trade_access_token"}:
+    if setting not in {"trade_link", "steam_api_key", "wallet_address"}:
         return False
     
     setattr(user, setting, value)

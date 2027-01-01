@@ -9,7 +9,12 @@ class Config():
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # === Session ===
+    BASE_URL = os.getenv("BASE_URL", "http://ethercs.com:3000")
     SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_HTTPONLY = True
+    # A Secure cookie is never sent over http, so it follows the site's own scheme
+    SESSION_COOKIE_SECURE = BASE_URL.startswith("https://")
+    RATE_LIMIT_PER_MINUTE = 30
 
     # === Development ===
     # Lets "Buy" succeed without a real payment. Leave unset anywhere others can reach.
