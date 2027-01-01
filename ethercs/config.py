@@ -70,6 +70,10 @@ def load(environment=None):
 
         "FEE_BPS": 150,  # seller fee, 1.5%, taken only from a completed sale
 
+        # Dollars. 0 means no cap
+        "ORDER_LIMIT": int(os.getenv("ORDER_LIMIT") or (50 if environment == "production" else 0)),
+        "HELD_LIMIT": int(os.getenv("HELD_LIMIT") or (2000 if environment == "production" else 0)),
+
         # Email alerts are off until an SMTP server is set
         "SMTP_HOST": os.getenv("SMTP_HOST"),
         "SMTP_PORT": int(os.getenv("SMTP_PORT") or 587),

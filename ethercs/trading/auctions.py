@@ -5,10 +5,12 @@ outbid. The winning bid becomes an ordinary order that is already paid for.
 from datetime import timedelta
 from decimal import ROUND_UP, Decimal
 
+from flask import current_app
+
 from ethercs.escrow.payments import payments
 from ethercs.models import Bid, Listing, db, naive_now
 from ethercs.notifications import notify
-from ethercs.orders import service
+from ethercs.orders import limits, service
 
 MIN_HOURS, MAX_HOURS = 1, 168
 ANTI_SNIPE = timedelta(minutes=5)  # a late bid pushes the end back this far
@@ -55,8 +57,13 @@ def bid(listing_id, bidder_id, amount):
         db.session.rollback()
         return f"Bid at least ${least}"
 
-    reference = payments.start(bidder_id, listing.seller_id, amount)
     previous = leader(listing_id)
+    too_much = limits.refusal(amount - (previous.amount if previous else 0))
+    if too_much or (current_app.config["ORDER_LIMIT"] and amount > current_app.config["ORDER_LIMIT"]):
+        db.session.rollback()
+        return too_much or f"For now, one order can be at most ${current_app.config['ORDER_LIMIT']}"
+
+    reference = payments.start(bidder_id, listing.seller_id, amount)
     if not payments.confirm(reference) or (previous and not payments.refund(previous.payment_reference)):
         db.session.rollback()
         return "The payment did not go through"
