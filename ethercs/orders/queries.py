@@ -1,6 +1,10 @@
 """Reading orders."""
+from datetime import timedelta
+from decimal import ROUND_DOWN, Decimal
+from statistics import median
+
 from ethercs.crypto import decrypt
-from ethercs.models import Asset, Listing, Order, User, db
+from ethercs.models import Asset, Listing, Order, OrderEvent, User, db
 from ethercs.orders import machine as m
 from ethercs.steam.inventory import parse_trade_link
 
@@ -44,6 +48,13 @@ def _orders_with_other_party(mine, theirs, user_id):
         }
         for order, icon_url, inspect_link, market_name, name, profile_url in rows
     ]
+
+
+def order_view(order, selling):
+    """One order as the pages show it."""
+    mine, theirs = (Order.seller_id, Order.buyer_id) if selling else (Order.buyer_id, Order.seller_id)
+    user_id = order.seller_id if selling else order.buyer_id
+    return next(o for o in _orders_with_other_party(mine, theirs, user_id) if o["order_id"] == order.id)
 
 
 def get_sales_by_user_id(user_id):
@@ -121,3 +132,88 @@ def extension_status(user_id):
 
     return {"sales": [view(*row) for row in _open_orders(Order.seller_id, user_id)],
             "purchases": [view(*row) for row in _open_orders(Order.buyer_id, user_id)]}
+
+
+def seller_gets(price, fee_bps):
+    """What reaches the seller. The fee is rounded down, in the seller's favour."""
+    fee = (Decimal(price) * fee_bps / 10_000).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    return Decimal(price) - fee
+
+
+def seller_record(user_id):
+    """How a seller has done so far, for buyers to judge."""
+    delivered = (Order.query
+                 .filter(Order.seller_id == user_id, Order.status.in_((m.IN_PROTECTION, m.RELEASED)))
+                 .all())
+    # Refunds that were the seller's doing: never sent, or reversed
+    failed = (db.session.query(OrderEvent.from_status)
+              .join(Order, Order.id == OrderEvent.order_id)
+              .filter(Order.seller_id == user_id, OrderEvent.to_status == m.REFUNDED,
+                      OrderEvent.from_status.in_((m.FUNDED, m.SELLER_ACCEPTED, m.IN_PROTECTION)))
+              .all())
+    reversals = sum(1 for (from_status,) in failed if from_status == m.IN_PROTECTION)
+    completed = sum(1 for o in delivered if o.status == m.RELEASED)
+    hours = [(o.delivered_at - o.funded_at).total_seconds() / 3600
+             for o in delivered if o.delivered_at and o.funded_at]
+    attempts = len(delivered) + len(failed)
+    return {
+        "completed": completed,
+        "delivery_rate": round(100 * len(delivered) / attempts) if attempts else None,
+        "typical_hours": round(median(hours), 1) if hours else None,
+        "reversals": reversals,
+        "failed": len(failed),
+    }
+
+
+def escrow_totals():
+    """The public proof: money held should equal what open paid orders are owed."""
+    from ethercs.models import SimulatedPayment
+
+    def total(column, *where):
+        return Decimal(db.session.query(db.func.coalesce(db.func.sum(column), 0)).filter(*where).scalar())
+
+    paid_open = (m.FUNDED, m.SELLER_ACCEPTED, m.OFFER_SENT, m.IN_PROTECTION, m.FROZEN)
+    held = total(SimulatedPayment.amount, SimulatedPayment.state == "held")
+    owed = total(Order.amount, Order.status.in_(paid_open))
+    return {"held": held, "owed": owed, "matches": held == owed,
+            "open_orders": Order.query.filter(Order.status.in_(paid_open)).count(),
+            "completed": Order.query.filter_by(status=m.RELEASED).count()}
+
+
+def timeline(order):
+    """The order's path as a list of steps for its page."""
+    reached = {}
+    for event in OrderEvent.query.filter_by(order_id=order.id).order_by(OrderEvent.id):
+        reached.setdefault(event.to_status, event)
+    path = [(m.AWAITING_PAYMENT, "Order placed"), (m.FUNDED, "Money held"), (m.SELLER_ACCEPTED, "Seller accepted"),
+            (m.OFFER_SENT, "Trade offer sent"), (m.IN_PROTECTION, "Item delivered"), (m.RELEASED, "Seller paid")]
+    ends = {m.REFUNDED: "Buyer refunded", m.EXPIRED: "Expired unpaid", m.FROZEN: "Frozen for review"}
+
+    steps = []
+    stopped = order.status in ends
+    for status, label in path:
+        event = reached.get(status)
+        if stopped and not event:
+            continue
+        steps.append({"label": label, "at": event.created_at if event else None,
+                      "state": "current" if status == order.status else "done" if event else "todo"})
+    if stopped:
+        event = reached.get(order.status)
+        steps.append({"label": ends[order.status], "at": event.created_at if event else None,
+                      "state": "problem", "note": event.note if event else ""})
+    return steps
+
+
+def next_deadline(order):
+    """(when, what happens then), or None."""
+    from ethercs.orders import service
+    if order.status == m.AWAITING_PAYMENT:
+        return order.created_at + service.PAYMENT_WINDOW, "The order expires if it is not paid"
+    if order.status in (m.FUNDED, m.SELLER_ACCEPTED):
+        return order.funded_at + service.DELIVERY_WINDOW, "The buyer is refunded if no offer is sent"
+    if order.status == m.IN_PROTECTION:
+        return order.delivered_at + service.PROTECTION_PERIOD, "The seller is paid if the trade still stands"
+    if order.status == m.FROZEN:
+        return (order.frozen_at + timedelta(days=service.FREEZE_LIMIT.days),
+                "Without a decision the default applies")
+    return None

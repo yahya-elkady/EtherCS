@@ -14,6 +14,13 @@ ITEMS = (
     ("M4A1-S | Printstream (Field-Tested)", "Rifles", "Field-Tested", "Covert", "#eb4b4b", "120.00"),
 )
 
+DETAILS = (
+    {"float_value": 0.1634, "wear": "FT", "paint_seed": 661, "stickers": [{"name": "Crown (Foil)"}]},
+    {"float_value": 0.6120, "wear": "BS", "paint_seed": 112},
+    {"float_value": 0.0912, "wear": "MW", "paint_seed": 44},
+    {"float_value": 0.2201, "wear": "FT", "paint_seed": 903, "stattrak": True},
+)
+
 
 def seed():
     """Adds the sample data once. Returns how many listings were added."""
@@ -36,6 +43,6 @@ def seed():
     for number, (name, *_, price) in enumerate(ITEMS):
         asset = Asset.query.filter_by(name=name).one()
         db.session.add(Listing(seller_id=seller.id, asset_id=asset.id, assetid=number + 1,
-                               price=Decimal(price), icon_url=asset.icon_url))
+                               price=Decimal(price), icon_url=asset.icon_url, **DETAILS[number]))
     db.session.commit()
     return len(ITEMS)

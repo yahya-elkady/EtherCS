@@ -12,3 +12,5 @@ app_misc.py
 .ruff_cache
 .claude
 .pytest_cache
+scripts
+docs

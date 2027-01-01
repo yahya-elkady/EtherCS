@@ -5,6 +5,7 @@ from flask import Flask
 from flask_migrate import Migrate
 
 from ethercs import cache, config
+from ethercs.errors import register_error_pages
 from ethercs.models import db
 from ethercs.security import csrf_token, protect_request
 
@@ -46,9 +47,10 @@ def create_app(environment=None, overrides=None):
     cache.init_app(app)
 
     app.before_request(protect_request)
-    app.context_processor(lambda: {"csrf_token": csrf_token})
+    app.jinja_env.globals["csrf_token"] = csrf_token  # also inside imported macros
 
     for blueprint in (auth, listings, orders, admin):
         app.register_blueprint(blueprint)
     register_commands(app)
+    register_error_pages(app)
     return app

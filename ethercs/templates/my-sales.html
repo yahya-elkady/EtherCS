@@ -1,44 +1,16 @@
 {% extends "base.html" %}
-
-{% block title %}EtherCS | My Sales{% endblock %}
-
+{% from "_macros.html" import empty_state %}
+{% block title %}EtherCS | Sales{% endblock %}
 {% block content %}
-    {% if sales %}
-        {% for sale in sales %}
-            <img src="{{ sale.icon_url }}" alt="{{ sale.market_name }}" width="120" height="90">
-
-            <p>{{ sale.market_name }}  |  ${{ sale.amount }}</p>
-            <p>Buyer: {{ sale.other_name }}</p>
-            <p>Status: {{ sale.status_label }}</p>
-            {% if sale.status == "Funded" %}
-                <button class="accept-trade-btn" data-id="{{ sale.order_id }}">Accept Offer</button>
-            {% elif sale.status == "SellerAccepted" and not sale.trade_offer_id %}
-                <button class="send-trade-btn" data-id="{{ sale.order_id }}">Send with the extension</button>
-                <button class="manual-trade-btn" data-id="{{ sale.order_id }}">Send by hand (phone or no extension)</button>
-                <div class="manual-trade" hidden>
-                    <ol>
-                        <li><a class="manual-link" target="_blank" rel="noopener">Open a trade offer to {{ sale.other_name }}</a>. It opens in Steam.</li>
-                        <li>Add only <strong>{{ sale.market_name }}</strong> from your inventory, ask for nothing, and send it.</li>
-                        <li>Open the offer you sent and paste its address or number here:
-                            <input class="manual-offer" inputmode="url" placeholder="steamcommunity.com/tradeoffer/…">
-                            <button class="manual-submit" data-id="{{ sale.order_id }}">I sent it</button></li>
-                    </ol>
-                </div>
-            {% elif sale.status == "SellerAccepted" %}
-                <p>Checking your offer with Steam. Confirm it in the Steam app if asked.</p>
-            {% elif sale.status == "OfferSent" %}
-                <p>Waiting for the buyer to accept the offer.</p>
-            {% elif sale.status == "InProtection" %}
-                <p>You are paid after Steam's protection period, about 8 days after delivery.</p>
-            {% endif %}
-
-        {% endfor %}
-    {% else %}
-        <p>You haven't sold anything, go to <a href="/inventory">inventory</a>.</p>
-    {% endif %}
+<h1>Sales</h1>
+{% if sales %}
+  {% set orders, selling = sales, true %}
+  {% include "_orders.html" %}
+{% else %}
+  {{ empty_state("No sales yet", "When someone buys your item it appears here, with what to do next.", url_for('listings.inventory'), "Sell an item") }}
+{% endif %}
 {% endblock %}
-
 {% block scripts %}
-    <script src="{{ url_for('static', filename='js/extension.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/my-sales.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/extension.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/orders.js') }}"></script>
 {% endblock %}

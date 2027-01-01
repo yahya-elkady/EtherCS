@@ -1,34 +1,30 @@
 {% extends "base.html" %}
-
 {% block title %}EtherCS | Settings{% endblock %}
-
 {% block content %}
-    {% if user %}
-        <button id="connect-wallet-button">Connect Wallet</button>
-        <div id="wallet-address" style="margin-top: 10px;"></div>
-
-        <br>
-        
-        <div>
-            <label for="trade-link">Steam Trade Link:</label>
-            <input type="text" id="trade-link" placeholder="Enter your Trade Link">
-            <button id="save-trade-link">Save</button>
-            <a href="#" id="get-trade-link">To get</a>
-        </div>
-
-        <br>
-        
-        <div>
-            <label for="steam-api-key">Steam API Key (DEVELOPMENT):</label>
-            <input type="text" id="steam-api-key" placeholder="Enter your Steam API key">
-            <button id="save-api-key">Save</button>
-            <a href="#" id="get-api-key">To get</a>
-        </div>
-
-        <div id="settings-message" style="color: green; margin-top: 10px;"></div>
-    {% endif %}
+<h1>Settings</h1>
+<div class="panel">
+  <h2>Steam trade link</h2>
+  <p class="small muted">Needed to receive items. <a href="https://steamcommunity.com/my/tradeoffers/privacy#trade_offer_access_url" target="_blank" rel="noopener">Find your trade link</a>.</p>
+  <form class="row setting-form" data-setting="trade_link">
+    <input type="url" aria-label="Trade link" value="{{ trade_link }}" placeholder="https://steamcommunity.com/tradeoffer/new/?partner=…">
+    <button class="btn btn-primary" type="submit">Save</button>
+  </form>
+</div>
+<div class="panel">
+  <h2>Steam Web API key {% if has_key %}<span class="badge badge-good">Saved</span>{% else %}<span class="badge badge-warn">Needed to sell</span>{% endif %}</h2>
+  <p class="small muted">Used only to check that your trades were delivered. It is stored encrypted and never shown again. <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">Get a key</a>. Never give it to anyone who asks in chat.</p>
+  <form class="row setting-form" data-setting="steam_api_key">
+    <input type="password" aria-label="Steam Web API key" autocomplete="off" placeholder="{{ 'Enter a new key, or leave empty to delete' if has_key else 'Your key' }}">
+    <button class="btn" type="submit">Save</button>
+  </form>
+</div>
+<div class="panel">
+  <h2>Wallet</h2>
+  <p class="small muted">Not used yet. It will receive payouts when payments move on chain.</p>
+  <button class="btn" type="button" id="connect-wallet-button">Connect wallet</button>
+  <p class="small num" id="wallet-address">{{ user.wallet_address or '' }}</p>
+</div>
 {% endblock %}
-
 {% block scripts %}
-    <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
 {% endblock %}

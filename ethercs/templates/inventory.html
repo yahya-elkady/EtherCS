@@ -1,35 +1,42 @@
 {% extends "base.html" %}
-
-{% block title %}EtherCS | Inventory{% endblock %}
-
+{% from "_macros.html" import float_bar, empty_state, csrf %}
+{% block title %}EtherCS | Sell{% endblock %}
 {% block content %}
-{% if inventory %}
-  <table>
-    <tr>
-      {% for item in inventory %}
-        <td>
-          <img src="{{ item.icon_url }}" alt="{{ item.market_name }}" width="120" height="90">
-          <p>{{ item.market_name }}</p>
-          
-          {% if item.tradable == 1 %}
-            <form action="{{ url_for('listings.list_item') }}" method="post">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-              <input type="hidden" name="assetid" value="{{ item.assetid }}">
-
-              <input type="number" name="price" step="0.01" min="0.01" max="99999999.99" required>
-              <button type="submit">List</button>
-            </form>
-          {% endif %}
-
-        </td>
-        {% if loop.index % 5 == 0 %}
-    </tr><tr>
-        {% endif %}
-      {% endfor %}
-    </tr>
-  </table>
+<h1>Sell your items</h1>
+{% if failed %}
+  <div class="notice notice-bad" role="alert">Steam did not give us your inventory. It may be private, or Steam is busy. <a href="{{ user.profile_url }}edit/settings/" target="_blank" rel="noopener">Check your privacy settings</a>, then <a href="{{ url_for('listings.inventory') }}">try again</a>.</div>
+{% elif not items %}
+  {{ empty_state("No CS2 items found", "Your inventory looks empty. New trades can take a few minutes to show.", url_for('listings.inventory'), "Check again") }}
 {% else %}
-<p>No items. If inventory is private, you can change it <a href="{{ user.profile_url }}edit/settings/" target="_blank">here</a>.</p>
+  <p class="muted">Tick items, set prices, and list them together. The fee is {{ fee_bps / 100 }}%, taken only when a sale completes.</p>
+  <form method="post" action="{{ url_for('listings.list_item') }}" id="sell-form" data-fee="{{ fee_bps }}">
+    {{ csrf() }}
+    <ul class="grid">
+      {% for item in items %}
+        <li class="card">
+          {% if item.sellable %}<input class="pick" type="checkbox" name="assetid" value="{{ item.assetid }}" aria-label="Sell {{ item.market_name }}">{% endif %}
+          <span class="well"><img src="{{ item.icon_url }}" alt="" loading="lazy"></span>
+          <div class="card-body">
+            <strong class="small">{{ item.market_name }}</strong>
+            {% if item.details.float_value is not none %}
+              <span class="small muted">{{ item.details.wear }} <span class="num">{{ '%.4f'|format(item.details.float_value) }}</span></span>
+              {{ float_bar(item.details.float_value) }}
+            {% endif %}
+            {% if item.listed %}<span class="badge badge-good">Listed</span>
+            {% elif item.tradable != 1 %}<span class="badge">Not tradable yet</span>
+            {% elif not item.sellable %}<span class="badge">Not in our catalogue</span>
+            {% else %}
+              <label class="above">Price, $ <input class="price-input" type="number" name="price_{{ item.assetid }}" step="0.01" min="0.01" max="99999999.99" value="{{ item.suggested if item.suggested is not none else '' }}" disabled required></label>
+              <span class="small muted">{% if item.suggested is not none %}Suggested: {{ item.suggested_from }}. {% endif %}<span class="receive"></span></span>
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+    <div class="sell-bar row between">
+      <span id="sell-summary" role="status">Nothing selected</span>
+      <button class="btn btn-primary" type="submit" disabled>List items</button>
+    </div>
+  </form>
 {% endif %}
 {% endblock %}

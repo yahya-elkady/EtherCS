@@ -5,6 +5,7 @@ through here, and each function commits its own work.
 import logging
 from datetime import timedelta
 
+from flask import current_app
 from sqlalchemy.exc import IntegrityError
 
 from ethercs.auth.queries import get_user_by_user_id
@@ -43,6 +44,7 @@ def place_order(listing_id, buyer_id):
 
     listing = get_listing_by_id(listing_id)
     order = Order(buyer_id=buyer_id, seller_id=listing.seller_id, listing_id=listing_id, amount=listing.price,
+                  fee_bps=current_app.config["FEE_BPS"],
                   payment_reference=payments.start(buyer_id, listing.seller_id, listing.price))
     db.session.add(order)
     db.session.flush()

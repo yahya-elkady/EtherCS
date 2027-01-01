@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty_state, csrf %}
+{% block title %}EtherCS | Watchlist{% endblock %}
+{% block content %}
+<h1>Watchlist</h1>
+{% if rows %}
+  <ul class="list">
+    {% for watch, asset, cheapest in rows %}
+      <li class="line">
+        <span class="well"><img src="{{ asset.icon_url }}" alt=""></span>
+        <div>
+          <a href="{{ url_for('listings.market_item', asset_id=asset.id) }}">{{ asset.name }}</a><br>
+          <span class="small muted">{{ 'Alert at or under $%s'|format(watch.max_price) if watch.max_price is not none else 'Alert on any listing' }}</span><br>
+          {% if cheapest %}<span class="num">from ${{ cheapest.price }}</span>{% else %}<span class="small muted">None for sale</span>{% endif %}
+        </div>
+        <div class="actions">
+          <form method="post" action="{{ url_for('listings.watch_item') }}">{{ csrf() }}<input type="hidden" name="asset_id" value="{{ asset.id }}"><button class="btn btn-quiet" type="submit" name="remove" value="1">Stop watching</button></form>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  {{ empty_state("You are not watching anything", "Open an item and press Watch to follow its listings.", url_for('listings.market'), "Browse the market") }}
+{% endif %}
+{% endblock %}

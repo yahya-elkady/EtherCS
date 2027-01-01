@@ -1,9 +1,30 @@
 {% extends "base.html" %}
-
-{% block title %}EtherCS | Home{% endblock %}
-
+{% from "_macros.html" import item_card, empty_state %}
+{% block title %}EtherCS | CS2 skins with escrow{% endblock %}
 {% block content %}
-    {% if user %}
-        <p>Hello, {{ user.display_name }} | SteamID: {{ user.steam_id }} | EtherCS UserID: {{user.id}} | <a target="_blank" href="{{ user.profile_url }}">Steam Profile</a></p>
-    {% endif %}
+<h1>Buy CS2 skins. Your money is held until the item is yours to keep.</h1>
+<p class="muted">The seller is paid only after Steam's 7-day reversal window passes. If the trade is declined, never sent or reversed, you get your money back.</p>
+<div class="row">
+  <a class="btn btn-primary" href="{{ url_for('listings.market') }}">Browse the market</a>
+  {% if not user %}<a class="btn" href="{{ url_for('auth.login') }}">Sign in to sell</a>{% else %}<a class="btn" href="{{ url_for('listings.inventory') }}">Sell an item</a>{% endif %}
+</div>
+
+<h2>Live proof</h2>
+<div class="panel">
+  <dl class="facts">
+    <div><dt>Money held now</dt><dd>${{ '%.2f'|format(totals.held) }}</dd></div>
+    <div><dt>Owed to open orders</dt><dd>${{ '%.2f'|format(totals.owed) }}</dd></div>
+    <div><dt>Open paid orders</dt><dd>{{ totals.open_orders }}</dd></div>
+    <div><dt>Completed sales</dt><dd>{{ totals.completed }}</dd></div>
+  </dl>
+  <p class="{{ 'badge badge-good' if totals.matches else 'badge badge-bad' }}">{{ 'Held money equals what is owed' if totals.matches else 'Mismatch: we are looking into it' }}</p>
+  <p class="small muted">Test mode. These are simulated payments; on-chain proof arrives with the escrow contract.</p>
+</div>
+
+<h2>Just listed</h2>
+{% if newest %}
+  <ul class="grid">{% for listing in newest %}{{ item_card(listing) }}{% endfor %}</ul>
+{% else %}
+  {{ empty_state("Nothing is listed yet", "Be the first to sell an item.", url_for('listings.inventory'), "Sell an item") }}
+{% endif %}
 {% endblock %}

@@ -55,6 +55,8 @@ def load(environment=None):
         # Lets the worker download the item list once a day
         "CATALOG_REFRESH": os.getenv("CATALOG_REFRESH") == "1",
 
+        "FEE_BPS": 150,  # seller fee, 1.5%, taken only from a completed sale
+
         "INVENTORY_CACHE_SECONDS": 120,
         "WORKER_INTERVAL_SECONDS": 180,
         "LOG_FILE": os.getenv("LOG_FILE") or ("-" if deployed else "logs/app.log"),

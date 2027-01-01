@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_macros.html" import item_card, float_bar, sales_chart, csrf %}
+{% block title %}EtherCS | {{ listing.asset.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('listings.market_item', asset_id=listing.asset_id) }}">All copies of this item</a></p>
+<h1>{{ listing.asset.name }}</h1>
+<div class="split">
+  <div>
+    <div class="hero-image" {% if listing.asset.color %}style="--rarity: {{ listing.asset.color }}"{% endif %}><img src="{{ listing.icon_url }}" alt="{{ listing.asset.name }}"></div>
+    {% if listing.float_value is not none %}
+      <div style="margin-top: 16px">{{ float_bar(listing.float_value) }}</div>
+    {% endif %}
+    <dl class="facts" style="margin-top: 12px">
+      {% if listing.float_value is not none %}<div><dt>Float</dt><dd>{{ '%.10f'|format(listing.float_value) }}</dd></div>{% endif %}
+      {% if listing.paint_seed is not none %}<div><dt>Paint seed</dt><dd>{{ listing.paint_seed }}</dd></div>{% endif %}
+      {% if listing.phase %}<div><dt>Phase</dt><dd>{{ listing.phase }}</dd></div>{% endif %}
+      {% if listing.asset.quality %}<div><dt>Rarity</dt><dd>{{ listing.asset.quality }}</dd></div>{% endif %}
+    </dl>
+    {% for title, attached in (('Stickers', listing.stickers), ('Charms', listing.charms)) %}
+      {% if attached %}
+        <h2>{{ title }}</h2>
+        <div class="row">{% for a in attached %}<span class="badge">{{ a.name or '#%s'|format(a.id) }}</span>{% endfor %}</div>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <div>
+    <div class="panel">
+      <p class="price" style="font-size: 30px; margin: 0">${{ listing.price }}</p>
+      {% if listing.status != 'Active' %}
+        <p class="badge badge-warn">No longer for sale</p>
+      {% elif user and user.id == listing.seller_id %}
+        <p class="muted">This is your listing. You receive <span class="num">${{ receives }}</span> when it completes.</p>
+        <a class="btn" href="{{ url_for('listings.my_listings') }}">Manage my listings</a>
+      {% else %}
+        <div class="row">
+          {% if user %}
+            <button class="btn btn-primary buy-button" type="button" data-listing-id="{{ listing.id }}" data-name="{{ listing.asset.name }}" data-price="{{ listing.price }}">Buy now</button>
+          {% else %}
+            <a class="btn btn-primary" href="{{ url_for('auth.login') }}">Sign in to buy</a>
+          {% endif %}
+          <form method="post" action="{{ url_for('listings.cart_add') }}">
+            {{ csrf() }}<input type="hidden" name="listing_id" value="{{ listing.id }}"><input type="hidden" name="next" value="{{ request.path }}">
+            <button class="btn" type="submit" {% if in_cart %}disabled{% endif %}>{{ 'In your cart' if in_cart else 'Add to cart' }}</button>
+          </form>
+        </div>
+        <p class="small muted">Your money is held until 8 days after delivery. Declined, unsent or reversed trades are refunded in full.</p>
+      {% endif %}
+      {% if listing.inspect_link and listing.inspect_link.startswith('steam://') %}<a class="btn" href="{{ listing.inspect_link }}">Inspect in game</a>{% endif %}
+    </div>
+
+    <div class="panel">
+      <h2>Seller: {{ seller.display_name }}</h2>
+      <dl class="facts">
+        <div><dt>Completed sales</dt><dd>{{ record.completed }}</dd></div>
+        <div><dt>Delivery rate</dt><dd>{{ '%s%%'|format(record.delivery_rate) if record.delivery_rate is not none else 'New' }}</dd></div>
+        <div><dt>Typical delivery</dt><dd>{{ '%s h'|format(record.typical_hours) if record.typical_hours is not none else 'No data' }}</dd></div>
+        <div><dt>Reversals</dt><dd>{{ record.reversals }}</dd></div>
+      </dl>
+    </div>
+    {{ sales_chart(chart, sales) }}
+  </div>
+</div>
+
+{% if similar %}
+  <h2>Similar items</h2>
+  <ul class="grid">{% for other in similar %}{{ item_card(other) }}{% endfor %}</ul>
+{% endif %}
+{% endblock %}

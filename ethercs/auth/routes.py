@@ -12,7 +12,8 @@ from ethercs.auth.queries import (
     update_last_login,
     update_user_settings,
 )
-from ethercs.crypto import encrypt
+from ethercs.crypto import decrypt, encrypt
+from ethercs.errors import fail
 from ethercs.steam.client import fetch_steam_info
 from ethercs.steam.inventory import validate_trade_url
 
@@ -29,13 +30,13 @@ def login():
 def after_login():
     steam_id = verify_steam_login(request.args)
     if not steam_id:
-        return "Steam login validation failed", 400
+        return fail("Steam login validation failed", 400)
 
     ### Checks if user is new or returning - If new, data is stored in DB ###
     if not is_user(steam_id):
         user_data = fetch_steam_info(steam_id)
         if not create_user(user_data):
-            return "Could not fetch your Steam profile, try again", 502
+            return fail("Could not fetch your Steam profile, try again", 502)
 
     user = get_user_by_steam_id(steam_id)
     session.clear()
@@ -56,7 +57,9 @@ def logout():
 @login_required
 def settings():
     user = get_user_by_user_id(session.get('user_id'))
-    return render_template('settings.html', user=user)
+    # The key is never sent back to the page; only whether one is saved
+    trade_link = decrypt(user.trade_link) if user.trade_link else ""
+    return render_template('settings.html', user=user, trade_link=trade_link, has_key=bool(user.steam_api_key))
 
 
 @bp.route("/api/me/save-settings", methods=['POST'])

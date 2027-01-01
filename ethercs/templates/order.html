@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}EtherCS | Order #{{ order.order_id }}{% endblock %}
+{% block content %}
+<h1>Order #{{ order.order_id }}</h1>
+<div class="split">
+  <div>
+    <div class="panel">
+      <div class="row"><span class="well" style="width: 128px"><img src="{{ order.icon_url }}" alt=""></span>
+        <div><strong>{{ order.market_name }}</strong><br><span class="price">${{ order.amount }}</span><br>
+          <span class="small muted">{{ 'Buyer' if selling else 'Seller' }}: <a href="{{ order.other_profile }}" target="_blank" rel="noopener">{{ order.other_name }}</a></span></div></div>
+    </div>
+    <div class="panel">
+      <h2>Next</h2>
+      <p>{{ status_badge(order.status, order.status_label) }}</p>
+      {% if deadline %}<p class="small muted">{{ deadline[1] }} after <time datetime="{{ deadline[0].isoformat() }}Z">{{ deadline[0].strftime('%d %b %H:%M') }} UTC</time>.</p>{% endif %}
+      <div class="row">{% include "_order_actions.html" %}</div>
+    </div>
+    <div class="panel">
+      <h2>Money</h2>
+      {% if selling %}<p>You receive <span class="num">${{ receives }}</span> after the fee when the sale completes.</p>{% endif %}
+      <p class="small muted">Simulated payment. The escrow contract link will appear here once payments are on chain.</p>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Progress</h2>
+    <ol class="timeline">
+      {% for step in steps %}
+        <li class="{{ step.state }}" {% if step.state == 'current' %}aria-current="step"{% endif %}>
+          <strong>{{ step.label }}</strong>
+          {% if step.at %}<br><span class="small muted">{{ step.at.strftime('%d %b %Y %H:%M') }} UTC</span>{% endif %}
+          {% if step.note %}<br><span class="small">{{ step.note }}</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='js/extension.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/orders.js') }}"></script>
+{% endblock %}

@@ -1,32 +1,36 @@
 {% extends "base.html" %}
-
-{% block title %}EtherCS - Listings for {{ asset.name }} {% endblock %}
-
+{% from "_macros.html" import item_card, empty_state, sales_chart, csrf %}
+{% block title %}EtherCS | {{ asset.name }}{% endblock %}
 {% block content %}
-    <h2>{{ asset.name }}</h2>
-    <img src="{{ asset.icon_url }}" alt="{{ asset.name }}" width = 128>
-    <br><hr><br>
-    {% if listings %}
-    <ul>
-    {% for listing in listings %}
-        <li>
-        <img src="{{ listing.icon_url }}" width="64">
-        Price: ${{ listing.price }} <br>
-
-        {% if listing.inspect_link and listing.inspect_link.startswith('steam://') %}
-        <a href="{{ listing.inspect_link }}">Inspect</a>
-        {% endif %}
-
-        <button class="buy-button" data-listing-id="{{ listing.id }}">Buy</button>
-        
-        </li>
-    {% endfor %}
-    </ul>
-    {% else %}
-    <p>No listings for this item, go to <a href="/market">market</a>.</p>
+<h1>{{ asset.name }}</h1>
+<div class="split">
+  <div class="hero-image" {% if asset.color %}style="--rarity: {{ asset.color }}"{% endif %}><img src="{{ asset.icon_url }}" alt="{{ asset.name }}"></div>
+  <div>
+    <dl class="facts">
+      {% if asset.quality %}<div><dt>Rarity</dt><dd>{{ asset.quality }}</dd></div>{% endif %}
+      {% if asset.collection %}<div><dt>Collection</dt><dd>{{ asset.collection }}</dd></div>{% endif %}
+      {% if asset.min_float is not none %}<div><dt>Float range</dt><dd>{{ asset.min_float }}–{{ asset.max_float }}</dd></div>{% endif %}
+    </dl>
+    {% if user %}
+    <form class="panel" method="post" action="{{ url_for('listings.watch_item') }}" style="margin-top: 12px">
+      {{ csrf() }}
+      <input type="hidden" name="asset_id" value="{{ asset.id }}">
+      <input type="hidden" name="next" value="{{ request.path }}">
+      <label>Tell me when one is listed at or under $ <input name="max_price" inputmode="decimal" placeholder="any price" value="{{ watch.max_price if watch and watch.max_price is not none else '' }}"></label>
+      <div class="row" style="margin-top: 8px">
+        <button class="btn" type="submit">{{ 'Update watch' if watch else 'Watch this item' }}</button>
+        {% if watch %}<button class="btn btn-quiet" type="submit" name="remove" value="1">Stop watching</button>{% endif %}
+      </div>
+    </form>
     {% endif %}
-{% endblock %}
+  </div>
+</div>
 
-{% block scripts %}
-    <script src="{{ url_for('static', filename='js/market-item.js') }}"></script>
+<h2>For sale</h2>
+{% if listings %}
+  <ul class="grid">{% for listing in listings %}{{ item_card(listing) }}{% endfor %}</ul>
+{% else %}
+  {{ empty_state("None for sale right now", "Watch this item to hear about the next one.", url_for('listings.market'), "Back to the market") }}
+{% endif %}
+<div style="margin-top: 24px">{{ sales_chart(chart, sales) }}</div>
 {% endblock %}

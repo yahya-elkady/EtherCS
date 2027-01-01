@@ -1,6 +1,6 @@
 import re
 
-from flask import Blueprint, jsonify, render_template, request, session
+from flask import Blueprint, abort, jsonify, render_template, request, session
 
 from ethercs.auth.decorators import authorization_required, login_required
 from ethercs.auth.queries import get_user_by_user_id
@@ -15,6 +15,10 @@ from ethercs.orders.queries import (
     get_pending_trades_by_user,
     get_purchases_by_user_id,
     get_sales_by_user_id,
+    next_deadline,
+    order_view,
+    seller_gets,
+    timeline,
 )
 
 bp = Blueprint('orders', __name__)
@@ -26,6 +30,19 @@ def owned_order(order_id):
     if order and order.seller_id == session.get("user_id"):
         return order
     return None
+
+
+@bp.route("/orders/<int:order_id>")
+@login_required
+def order_page(order_id):
+    order = service.get_order(order_id)
+    user_id = session.get("user_id")
+    if not order or user_id not in (order.buyer_id, order.seller_id):
+        abort(404)
+    selling = order.seller_id == user_id
+    return render_template("order.html", user=get_user_by_user_id(user_id), order=order_view(order, selling),
+                           selling=selling, steps=timeline(order), deadline=next_deadline(order),
+                           receives=seller_gets(order.amount, order.fee_bps))
 
 
 @bp.route("/my-sales")
