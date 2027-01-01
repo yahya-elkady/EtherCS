@@ -13,7 +13,7 @@
   </form>
 </div>
 <div class="panel">
-  <h2>Steam Web API key {% if has_key %}<span class="badge badge-good">Saved</span>{% else %}<span class="badge badge-warn">Needed to sell</span>{% endif %}</h2>
+  <h2>Steam Web API key {% if has_key %}<span class="badge">Saved</span>{% else %}<span class="badge badge-warn">Needed to sell</span>{% endif %}</h2>
   <p class="small muted">Used only to check that your trades were delivered. It is stored encrypted and never shown again. <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">Get a key</a>. Never give it to anyone who asks in chat.</p>
   <form class="row setting-form" data-setting="steam_api_key">
     <input type="password" aria-label="Steam Web API key" autocomplete="off" placeholder="{{ 'Enter a new key, or leave empty to delete' if has_key else 'Your key' }}">
@@ -31,9 +31,9 @@
   <p class="small muted">A sale must be sent within 12 hours, so turn one of these on if you sell.</p>
   <form method="post" action="{{ url_for('support.alert_settings') }}">
     {{ csrf() }}
-    <label>Email {% if user.email %}<span class="badge {{ 'badge-good' if user.email_confirmed else 'badge-warn' }}">{{ 'Confirmed' if user.email_confirmed else 'Not confirmed' }}</span>{% endif %}
+    <label>Email {% if user.email %}<span class="badge {{ '' if user.email_confirmed else 'badge-warn' }}">{{ 'Confirmed' if user.email_confirmed else 'Not confirmed' }}</span>{% endif %}
       <input type="email" name="email" value="{{ user.email or '' }}" maxlength="254"></label>
-    <label>Discord webhook {% if user.discord_webhook %}<span class="badge badge-good">Saved</span>{% endif %}
+    <label>Discord webhook {% if user.discord_webhook %}<span class="badge">Saved</span>{% endif %}
       <input type="url" name="discord_webhook" autocomplete="off" placeholder="{{ 'Saved. Enter a new one to replace it' if user.discord_webhook else 'https://discord.com/api/webhooks/…' }}"></label>
     {% if user.discord_webhook %}<label class="check"><input type="checkbox" name="remove_discord" value="1">Remove the webhook</label>{% endif %}
     <div class="row" style="margin-top: 8px"><button class="btn" type="submit">Save alerts</button></div>

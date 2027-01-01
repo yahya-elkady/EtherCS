@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import item_card, float_bar, sales_chart, csrf %}
+{% from "_macros.html" import item_card, float_bar, wear_name, sales_chart, csrf %}
 {% block title %}EtherCS | {{ listing.asset.name }}{% endblock %}
 {% block content %}
 <p class="small"><a href="{{ url_for('listings.market_item', asset_id=listing.asset_id) }}">All copies of this item</a></p>
@@ -9,6 +9,8 @@
     <div class="hero-image" {% if listing.asset.color %}style="--rarity: {{ listing.asset.color }}"{% endif %}><img src="{{ listing.icon_url }}" alt="{{ listing.asset.name }}"></div>
     {% if listing.float_value is not none %}
       <div style="margin-top: 16px">{{ float_bar(listing.float_value) }}</div>
+      <p class="row between" style="margin: 8px 0 0"><span>{{ wear_name(listing.wear) }} <span class="num">{{ '%.6f'|format(listing.float_value) }}</span></span>
+        <button class="btn btn-quiet copy-button" type="button" data-copy="{{ listing.float_value }}" data-done="Float copied">Copy float</button></p>
     {% endif %}
     <dl class="facts" style="margin-top: 12px">
       {% if listing.float_value is not none %}<div><dt>Float</dt><dd>{{ '%.10f'|format(listing.float_value) }}</dd></div>{% endif %}
@@ -46,7 +48,7 @@
       {% else %}
         <div class="row">
           {% if user %}
-            <button class="btn btn-primary buy-button" type="button" data-listing-id="{{ listing.id }}" data-name="{{ listing.asset.name }}" data-price="{{ listing.price }}">Buy now</button>
+            <button class="btn btn-primary buy-button" type="button" data-listing-id="{{ listing.id }}" data-name="{{ listing.asset.name }}" data-price="{{ listing.price }}">Buy for ${{ listing.price }}</button>
           {% else %}
             <a class="btn btn-primary" href="{{ url_for('auth.login') }}">Sign in to buy</a>
           {% endif %}

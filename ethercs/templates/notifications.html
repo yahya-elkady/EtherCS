@@ -8,7 +8,7 @@
   <ul class="list">
     {% for n in rows %}
       <li class="panel row between">
-        <span>{% if n.id in unread %}<span class="badge badge-good">New</span> {% endif %}{% if n.link %}<a href="{{ n.link }}">{{ n.message }}</a>{% else %}{{ n.message }}{% endif %}</span>
+        <span>{% if n.id in unread %}<span class="badge">New</span> {% endif %}{% if n.link %}<a href="{{ n.link }}">{{ n.message }}</a>{% else %}{{ n.message }}{% endif %}</span>
         <span class="small muted">{{ n.created_at.strftime('%d %b %H:%M') }} UTC</span>
       </li>
     {% endfor %}

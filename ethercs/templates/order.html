@@ -9,14 +9,17 @@
       <div class="row"><span class="well" style="width: 128px"><img src="{{ order.icon_url }}" alt=""></span>
         <div><strong>{{ order.market_name }}</strong><br><span class="price">${{ order.amount }}</span><br>
           <span class="small muted">{{ 'Buyer' if selling else 'Seller' }}: <a href="{{ order.other_profile }}" target="_blank" rel="noopener">{{ order.other_name }}</a></span></div></div>
-    </div>
-    <div class="panel">
       <h2>Next</h2>
-      <p>{{ status_badge(order.status, order.status_label) }}</p>
+      <p class="row">
+        {% if order.status in ('Funded', 'SellerAccepted', 'OfferSent', 'InProtection') %}
+          <span class="badge badge-good"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a4 4 0 0 0-4 4v2H3v8h10V7h-1V5a4 4 0 0 0-4-4Zm-2 6V5a2 2 0 1 1 4 0v2Z"/></svg>Funds held in escrow</span>
+        {% endif %}
+        {{ status_badge(order.status, order.status_label) }}
+      </p>
       {% if deadline %}<p class="small muted">{{ deadline[1] }} after <time datetime="{{ deadline[0].isoformat() }}Z">{{ deadline[0].strftime('%d %b %H:%M') }} UTC</time>.</p>{% endif %}
       <div class="row">{% include "_order_actions.html" %}</div>
     </div>
-    <div class="panel">
+    <div class="panel" id="problem">
       <h2>Problem with this order?</h2>
       <p class="small muted">Send items only to the buyer shown here, from this page or the extension. Anyone messaging you as "EtherCS support" with a different account is a scammer.</p>
       {% if case %}
@@ -47,6 +50,10 @@
           <strong>{{ step.label }}</strong>
           {% if step.at %}<br><span class="small muted">{{ step.at.strftime('%d %b %Y %H:%M') }} UTC</span>{% endif %}
           {% if step.note %}<br><span class="small">{{ step.note }}</span>{% endif %}
+          {% if step.state == 'problem' %}<br><span class="small">
+            {%- if order.status == 'Frozen' %}<a href="#problem">See your case and add information</a>
+            {%- elif selling %}<a href="{{ url_for('listings.my_listings') }}">Check your listings</a>
+            {%- else %}<a href="{{ url_for('listings.market') }}">Find another listing</a>{% endif %}</span>{% endif %}
         </li>
       {% endfor %}
     </ol>

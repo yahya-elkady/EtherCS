@@ -7,7 +7,7 @@ from ethercs.auth.queries import get_user_by_user_id
 from ethercs.escrow.payments import payments
 from ethercs.escrow.routes import signature_for
 from ethercs.listings.queries import get_listing_by_id
-from ethercs.models import Case
+from ethercs.models import Case, Order
 from ethercs.orders import limits, service
 from ethercs.orders import machine as m
 from ethercs.orders.queries import (
@@ -107,6 +107,16 @@ def buy_listing():
         return jsonify(success=False, message="Payment not received yet. The item is held for 15 minutes"), 402
 
     return jsonify(success=True)
+
+
+@bp.route("/api/listing-order/<int:listing_id>")
+@authorization_required
+def listing_order(listing_id):
+    """The buyer's live order for a listing, so a purchase that timed out is not tried again blind."""
+    order = (Order.query.filter(Order.listing_id == listing_id, Order.buyer_id == session.get("user_id"),
+                                Order.status.notin_((m.EXPIRED, m.REFUNDED)))
+             .order_by(Order.id.desc()).first())
+    return jsonify(success=True, order_id=order.id if order else None)
 
 
 @bp.route("/api/get-trade-payload/<int:order_id>", methods=['GET'])

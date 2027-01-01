@@ -232,3 +232,9 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 
 1. **Steam API key setting.** Step 1 says to delete it because nothing used it. The server now uses it to verify offers, so I kept it. My suggestion: delete it in Step 6, when the extension-based check replaces it. Is that all right, or should it go now (sales then cannot settle until Step 6)?
 2. **The plan file.** Should I copy `ETHERCS_PLAN.md` into the repo so it is versioned with the work?
+
+## Black and gold design (branch `design-black-gold`, on top of `step-12-launch`)
+
+- `DESIGN.md` replaced with the new design system and applied: palette, cards, filtering in place, "Load more", loading placeholders, submit buttons, timed-out purchases, order page.
+- New endpoint `GET /api/listing-order/<listing id>`, used after a purchase that timed out.
+- Not checked: the wallet payment timeout against a local chain, a screen reader, and a real phone.

@@ -23,7 +23,7 @@
         </div>
         <div class="actions">
           {% if listing.unsigned %}
-          <button class="btn btn-primary sign-listing-btn" type="button" data-id="{{ listing.id }}">Sign to make it buyable</button>
+          <button class="btn sign-listing-btn" type="button" data-id="{{ listing.id }}">Sign to make it buyable</button>
           {% endif %}
           {% if not listing.auction_ends_at %}
           <form class="row" method="post" action="{{ url_for('listings.my_listings_edit') }}">

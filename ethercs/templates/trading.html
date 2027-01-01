@@ -15,7 +15,7 @@
         <div><a href="{{ url_for('listings.listing_page', listing_id=listing.id) }}">{{ listing.asset.name }}</a><br>
           <span class="price">${{ offer.amount }}</span> <span class="small muted">asking ${{ listing.price }}</span></div>
         <div class="actions">
-          <form method="post" action="{{ url_for('trading.answer_offer', offer_id=offer.id, action='accept') }}" data-confirm="Sell for ${{ offer.amount }}?">{{ csrf() }}<button class="btn btn-primary">Accept</button></form>
+          <form method="post" action="{{ url_for('trading.answer_offer', offer_id=offer.id, action='accept') }}" data-confirm="Sell for ${{ offer.amount }}?">{{ csrf() }}<button class="btn">Accept</button></form>
           <form method="post" action="{{ url_for('trading.answer_offer', offer_id=offer.id, action='decline') }}">{{ csrf() }}<button class="btn">Decline</button></form>
         </div></li>
     {% endfor %}
@@ -42,7 +42,7 @@
         <div><a href="{{ url_for('listings.market_item', asset_id=asset.id) }}">{{ asset.name }}</a><br>
           <span class="num">up to ${{ order.max_price }}</span>
           {% if order.float_min is not none or order.float_max is not none %}<span class="small muted">float {{ order.float_min or 0 }}–{{ order.float_max if order.float_max is not none else 1 }}</span>{% endif %}
-          <span class="badge {{ 'badge-good' if order.status == 'filled' else 'badge-warn' if order.status == 'paused' }}">{{ order.status }}</span></div>
+          <span class="badge {{ 'badge-warn' if order.status == 'paused' }}">{{ order.status }}</span></div>
         <div class="actions">{% if order.status != 'filled' %}<form method="post" action="{{ url_for('trading.cancel_buy_order', order_id=order.id) }}">{{ csrf() }}<button class="btn">Cancel</button></form>{% endif %}</div></li>
     {% endfor %}
   </ul>

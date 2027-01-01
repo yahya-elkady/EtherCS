@@ -1,26 +1,46 @@
+{% macro wear_name(wear) %}{{ {'FN': 'Factory New', 'MW': 'Minimal Wear', 'FT': 'Field-Tested', 'WW': 'Well-Worn', 'BS': 'Battle-Scarred'}.get(wear, wear) }}{% endmacro %}
+
 {% macro float_bar(value) %}
-{% if value is not none %}<div class="float" role="img" aria-label="Float {{ '%.6f'|format(value) }}"><i style="left: {{ (value * 100)|round(2) }}%"></i></div>{% endif %}
+{% if value is not none %}<div class="float" role="img" aria-label="Float {{ '%.6f'|format(value) }}"><i style="left: {{ value * 100 }}%"></i></div>{% endif %}
 {% endmacro %}
 
 {% macro wear_line(listing) %}
 <span class="small muted">
   {%- if listing.stattrak %}StatTrak™ · {% endif %}
   {%- if listing.souvenir %}Souvenir · {% endif %}
-  {%- if listing.float_value is not none %}{{ listing.wear }} <span class="num">{{ '%.4f'|format(listing.float_value) }}</span>
+  {%- if listing.float_value is not none %}{{ wear_name(listing.wear) }} <span class="num">{{ '%.6f'|format(listing.float_value) }}</span>
   {%- else %}{{ listing.asset.exterior or listing.asset.weapon_type or listing.asset.type }}{% endif %}
   {%- if listing.phase %} · {{ listing.phase }}{% endif %}
 </span>
 {% endmacro %}
 
-{% macro item_card(listing) %}
+{% macro item_card(listing, eager=false) %}
 <li class="card">
-  <span class="well" {% if listing.asset.color %}style="--rarity: {{ listing.asset.color }}"{% endif %}><img src="{{ listing.icon_url }}" alt="" loading="lazy"></span>
-  <div class="card-body">
-    <a class="title" href="{{ url_for('listings.listing_page', listing_id=listing.id) }}">{{ listing.asset.name }}</a>
-    {{ wear_line(listing) }}
-    {{ float_bar(listing.float_value) }}
-    <span class="foot price">${{ listing.price }}{% if listing.auction_ends_at %} <span class="badge badge-warn">Auction</span>{% endif %}</span>
-  </div>
+  <a class="card-link" href="{{ url_for('listings.listing_page', listing_id=listing.id) }}">
+    <span class="well" {% if listing.asset.color %}style="--rarity: {{ listing.asset.color }}"{% endif %}><img src="{{ listing.icon_url }}" alt="" loading="{{ 'eager' if eager else 'lazy' }}"></span>
+    <span class="card-body">
+      <span class="title">{{ listing.asset.name }}</span>
+      <span class="meta">
+        {%- if listing.stattrak %}<span>StatTrak™</span>{% endif %}
+        {%- if listing.souvenir %}<span>Souvenir</span>{% endif %}
+        {%- if listing.float_value is not none %}<span>{{ wear_name(listing.wear) }}</span><span class="num">{{ '%.6f'|format(listing.float_value) }}</span>
+        {%- else %}<span>{{ listing.asset.exterior or listing.asset.weapon_type or listing.asset.type }}</span>{% endif %}
+        {%- if listing.phase %}<span>{{ listing.phase }}</span>{% endif -%}
+      </span>
+      <span class="foot price">${{ listing.price }}{% if listing.auction_ends_at %} <span class="badge badge-warn">Auction</span>{% endif %}</span>
+    </span>
+  </a>
+</li>
+{% endmacro %}
+
+{% macro item_card_skeleton() %}
+<li class="card is-skeleton" aria-hidden="true">
+  <span class="well skeleton"></span>
+  <span class="card-body">
+    <span class="title"><i class="bar skeleton"></i><i class="bar bar-short skeleton"></i></span>
+    <span class="meta"><i class="bar bar-thin skeleton"></i></span>
+    <i class="bar bar-price skeleton"></i>
+  </span>
 </li>
 {% endmacro %}
 
@@ -52,7 +72,9 @@
 {% endmacro %}
 
 {% macro status_badge(status, label) %}
-<span class="badge {% if status == 'Released' %}badge-good{% elif status in ('Refunded', 'Expired', 'Frozen') %}badge-bad{% else %}badge-warn{% endif %}">{{ label }}</span>
+{% if status in ('Funded', 'SellerAccepted', 'OfferSent') %}<span class="badge badge-warn">Awaiting trade</span>
+{%- elif status == 'Refunded' %}<span class="badge badge-bad">Refunded</span>
+{%- else %}<span class="badge {% if status == 'Frozen' %}badge-bad{% elif status in ('AwaitingPayment', 'InProtection') %}badge-warn{% endif %}">{{ label }}</span>{% endif %}
 {% endmacro %}
 
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}

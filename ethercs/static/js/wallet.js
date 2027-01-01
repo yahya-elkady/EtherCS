@@ -48,7 +48,19 @@
 
   async function pay(id) {
     const { typed_data: data } = await fetchJson(`/api/orders/${id}/payment-data`);
-    const { paid } = await fetchJson(`/api/orders/${id}/pay`, { signature: await signTyped(data) });
+    const signature = await signTyped(data);
+    let paid;
+    try {
+      ({ paid } = await fetchJson(`/api/orders/${id}/pay`, { signature }));
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      // The payment may have reached the server. Show the order as it is before offering it again.
+      EtherCS.toast("Checking payment status…");
+      while (!(await fetch(location.href).then((res) => res.ok, () => false))) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+      return location.reload();
+    }
     if (paid) return location.reload();
     EtherCS.toast("Payment sent. It shows here once the network confirms it.", "good");
   }
