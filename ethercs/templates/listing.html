@@ -29,6 +29,17 @@
       <p class="price" style="font-size: 30px; margin: 0">${{ listing.price }}</p>
       {% if listing.status != 'Active' %}
         <p class="badge badge-warn">No longer for sale</p>
+      {% elif listing.auction_ends_at %}
+        <p><span class="badge badge-warn">Auction</span> <span class="small muted">ends <time>{{ listing.auction_ends_at.strftime('%d %b %H:%M') }} UTC</time></span></p>
+        <p class="small muted">The price above is the starting bid.</p>
+        {% if bids %}<p>Highest bid <span class="price">${{ bids[0].amount }}</span>{% if user and bids[0].bidder_id == user.id %} <span class="badge badge-good">yours</span>{% endif %}</p>{% endif %}
+        {% if user and user.id != listing.seller_id %}
+          <form class="row" method="post" action="{{ url_for('trading.place_bid') }}" data-confirm="Your money is held until you are outbid or the auction ends. Place this bid?">
+            {{ csrf() }}<input type="hidden" name="listing_id" value="{{ listing.id }}"><input type="hidden" name="next" value="{{ request.path }}">
+            <input type="number" name="amount" step="0.01" min="{{ minimum_bid }}" placeholder="{{ minimum_bid }} or more" aria-label="Your bid" required>
+            <button class="btn btn-primary" type="submit">Place bid</button>
+          </form>
+        {% elif not user %}<a class="btn btn-primary" href="{{ url_for('auth.login') }}">Sign in to bid</a>{% endif %}
       {% elif user and user.id == listing.seller_id %}
         <p class="muted">This is your listing. You receive <span class="num">${{ receives }}</span> when it completes.</p>
         <a class="btn" href="{{ url_for('listings.my_listings') }}">Manage my listings</a>
@@ -45,12 +56,19 @@
           </form>
         </div>
         <p class="small muted">Your money is held until 8 days after delivery. Declined, unsent or reversed trades are refunded in full.</p>
+        {% if user %}
+          <form class="row" method="post" action="{{ url_for('trading.make_offer') }}">
+            {{ csrf() }}<input type="hidden" name="listing_id" value="{{ listing.id }}">
+            <input type="number" name="amount" step="0.01" min="0.01" max="{{ listing.price }}" placeholder="Your price" aria-label="Offer a lower price" required>
+            <button class="btn" type="submit">Make offer</button>
+          </form>
+        {% endif %}
       {% endif %}
       {% if listing.inspect_link and listing.inspect_link.startswith('steam://') %}<a class="btn" href="{{ listing.inspect_link }}">Inspect in game</a>{% endif %}
     </div>
 
     <div class="panel">
-      <h2>Seller: {{ seller.display_name }}</h2>
+      <h2>Seller: <a href="{{ url_for('trading.shop', user_id=seller.id) }}">{{ seller.display_name }}</a></h2>
       <dl class="facts">
         <div><dt>Completed sales</dt><dd>{{ record.completed }}</dd></div>
         <div><dt>Delivery rate</dt><dd>{{ '%s%%'|format(record.delivery_rate) if record.delivery_rate is not none else 'New' }}</dd></div>

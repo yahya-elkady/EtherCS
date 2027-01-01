@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_macros.html" import item_card, empty_state %}
+{% block title %}EtherCS | {{ seller.display_name }}{% endblock %}
+{% block content %}
+<h1>{{ seller.display_name }}'s shop</h1>
+<dl class="facts">
+  <div><dt>Completed sales</dt><dd>{{ record.completed }}</dd></div>
+  <div><dt>Delivery rate</dt><dd>{{ '%s%%'|format(record.delivery_rate) if record.delivery_rate is not none else 'New' }}</dd></div>
+  <div><dt>Typical delivery</dt><dd>{{ '%s h'|format(record.typical_hours) if record.typical_hours is not none else 'No data' }}</dd></div>
+  <div><dt>Reversals</dt><dd>{{ record.reversals }}</dd></div>
+</dl>
+<h2>For sale</h2>
+{% if listings %}
+  <ul class="grid">{% for listing in listings %}{{ item_card(listing) }}{% endfor %}</ul>
+{% else %}
+  {{ empty_state("Nothing for sale", "This seller has no active listings.", url_for('listings.market'), "Browse the market") }}
+{% endif %}
+{% endblock %}

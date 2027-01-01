@@ -62,7 +62,8 @@ class RequestProtection(AppTestCase):
 
     def test_forms_carry_the_token(self):
         page = self.get(self.seller, "/my-listings/").get_data(as_text=True)
-        self.assertEqual(page.count('name="csrf_token" value="token"'), 2)
+        self.assertGreaterEqual(page.count('method="post"'), 3)
+        self.assertEqual(page.count('name="csrf_token" value="token"'), page.count('method="post"'))
 
     def test_rate_limit(self):
         with patch.dict(self.app.config, {"RATE_LIMIT_PER_MINUTE": 3}):

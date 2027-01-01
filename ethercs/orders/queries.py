@@ -167,14 +167,14 @@ def seller_record(user_id):
 
 def escrow_totals():
     """The public proof: money held should equal what open paid orders are owed."""
-    from ethercs.models import SimulatedPayment
+    from ethercs.models import Bid, SimulatedPayment
 
     def total(column, *where):
         return Decimal(db.session.query(db.func.coalesce(db.func.sum(column), 0)).filter(*where).scalar())
 
     paid_open = (m.FUNDED, m.SELLER_ACCEPTED, m.OFFER_SENT, m.IN_PROTECTION, m.FROZEN)
     held = total(SimulatedPayment.amount, SimulatedPayment.state == "held")
-    owed = total(Order.amount, Order.status.in_(paid_open))
+    owed = total(Order.amount, Order.status.in_(paid_open)) + total(Bid.amount, Bid.state == "leading")
     return {"held": held, "owed": owed, "matches": held == owed,
             "open_orders": Order.query.filter(Order.status.in_(paid_open)).count(),
             "completed": Order.query.filter_by(status=m.RELEASED).count()}

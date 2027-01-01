@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}EtherCS | Settings{% endblock %}
 {% block content %}
+{% from "_macros.html" import csrf %}
 <h1>Settings</h1>
 <div class="panel">
   <h2>Steam trade link</h2>
@@ -23,6 +24,15 @@
   <p class="small muted">Not used yet. It will receive payouts when payments move on chain.</p>
   <button class="btn" type="button" id="connect-wallet-button">Connect wallet</button>
   <p class="small num" id="wallet-address">{{ user.wallet_address or '' }}</p>
+</div>
+<div class="panel">
+  <h2>API key</h2>
+  <p class="small muted">Read-only access to listings and sale prices: <code>GET /api/v1/listings</code> and <code>GET /api/v1/items/&lt;id&gt;/sales</code>, 60 requests a minute.</p>
+  <form class="row" method="post" action="{{ url_for('trading.create_api_key') }}">
+    {{ csrf() }}
+    <button class="btn" type="submit">Create a new key</button>
+    <button class="btn btn-danger" type="submit" name="revoke" value="1">Revoke</button>
+  </form>
 </div>
 {% endblock %}
 {% block scripts %}

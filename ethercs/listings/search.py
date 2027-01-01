@@ -38,8 +38,8 @@ def active_listings():
             .filter(Listing.status == "Active"))
 
 
-def search(args):
-    """(listings on this page, total, page, pages) for the filters in the query string."""
+def filtered(args):
+    """The active listings that match the filters in a query string."""
     query = active_listings()
     for word in (args.get("q") or "").split()[:8]:
         query = query.filter(_contains(Asset.name, word))
@@ -68,6 +68,16 @@ def search(args):
         if args.get(flag) == "1":
             query = query.filter(column.is_(True))
 
+    if args.get("sale") == "auction":
+        query = query.filter(Listing.auction_ends_at.isnot(None))
+    elif args.get("sale") == "buy":
+        query = query.filter(Listing.auction_ends_at.is_(None))
+    return query
+
+
+def search(args):
+    """(listings on this page, total, page, pages)."""
+    query = filtered(args)
     total = query.order_by(None).count()
     pages = max(1, -(-total // PAGE_SIZE))
     page = min(max(_number(args.get("page"), int) or 1, 1), pages)

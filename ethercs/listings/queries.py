@@ -1,6 +1,6 @@
 import logging
 
-from ethercs.models import Listing, db
+from ethercs.models import Bid, Listing, db
 
 
 def insert_listing(seller_id, asset_id, assetid, price, icon_url, inspect_link, details=None):
@@ -17,29 +17,32 @@ def insert_listing(seller_id, asset_id, assetid, price, icon_url, inspect_link, 
     db.session.add(new_listing)
     db.session.commit()
     logging.info(f"New listing added by UserID: {seller_id}")
-    return True
+    return new_listing.id
 
 
-def _update_active_listing(listing_id, seller_id, values):
+def _update_active_listing(listing_id, seller_id, values, *conditions):
     """Changes a listing only if it belongs to the seller and is still Active."""
     changed = (Listing
                .query
-               .filter_by(id=listing_id, seller_id=seller_id, status='Active')
-               .update(values))
+               .filter(Listing.id == listing_id, Listing.seller_id == seller_id, Listing.status == 'Active',
+                       *conditions)
+               .update(values, synchronize_session="fetch"))
     db.session.commit()
     return changed == 1
 
 
 def remove_listing(listing_id, seller_id):
     # Marked as Removed, not deleted, because transactions may reference it
-    removed = _update_active_listing(listing_id, seller_id, {'status': 'Removed'})
+    # An auction with a bid on it cannot be withdrawn
+    has_bid = db.session.query(Bid.id).filter(Bid.listing_id == listing_id, Bid.state == 'leading').exists()
+    removed = _update_active_listing(listing_id, seller_id, {'status': 'Removed'}, ~has_bid)
     if removed:
         logging.info(f"Removed ListingID: {listing_id}")
     return removed
 
 
 def update_listing_price(listing_id, seller_id, new_price):
-    updated = _update_active_listing(listing_id, seller_id, {'price': new_price})
+    updated = _update_active_listing(listing_id, seller_id, {'price': new_price}, Listing.auction_ends_at.is_(None))
     if updated:
         logging.info(f"ListingID: {listing_id} - Price changed to ${new_price}")
     return updated
@@ -86,6 +89,7 @@ def build_listings_by_seller(seller_id):
                 'weapon_type': listing.asset.weapon_type,
                 'exterior': listing.asset.exterior,
                 'float_value': listing.float_value,
+                'auction_ends_at': listing.auction_ends_at,
             }
             for listing in listings
         ]

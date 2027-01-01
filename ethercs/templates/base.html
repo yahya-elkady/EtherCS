@@ -30,6 +30,7 @@
         {{ link('orders.my_sales', 'Sales') }}
         {{ link('orders.my_purchases', 'Purchases') }}
         {{ link('listings.watchlist', 'Watchlist') }}
+        {{ link('trading.trading', 'Offers') }}
       {% endif %}
       <a href="{{ url_for('listings.cart') }}" class="push">Cart{% if session.get('cart') %} ({{ session['cart']|length }}){% endif %}</a>
       {% if user %}
