@@ -1,0 +1,12 @@
+# Secrets and local files never go into the image
+**/.env*
+**/*.env
+.git
+venv
+logs
+notes
+pastfunctions
+app_misc.py
+**/__pycache__
+.pytest_cache
+.ruff_cache
