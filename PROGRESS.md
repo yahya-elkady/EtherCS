@@ -11,7 +11,7 @@ Order: 1, 2, 3, 6, 7, 8, 9, 10, 11. Steps 4, 5 and 12 wait for your go-ahead.
 | 6. Prove the trade | Next | – |
 | 7, 8, 9, 10, 11 | Not started | – |
 
-Nothing is pushed or merged. Each step's branch starts from the previous step's branch.
+Each step's branch is pushed to `origin` when the step ends (asked on 31 December 2026). Nothing is merged. Each step's branch starts from the previous step's branch.
 
 ## Extra requirements (added 31 December 2026)
 
@@ -90,14 +90,7 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 
 **Tests:** 53 passed, ruff clean. Every allowed move, every other combination refused, and 150 random runs of 60 messages each kept the history, money and listing consistent. "Done when" is met. The migration was applied with sample old sales, checked, downgraded and reapplied on a scratch MySQL.
 
-**Your database is not migrated, and I stopped your local app.** To use this branch:
-
-```
-venv\Scripts\python.exe -m flask --app app db upgrade
-venv\Scripts\python.exe app.py
-```
-
-The upgrade adds two tables and copies your one old sale into `orders`. It had no real payment, so an unfinished one becomes `Expired` and its item is listed again. The `transactions` table is kept as it was.
+**Your database is upgraded** (31 December 2026). Your one old sale, already a success, is in `orders` as `Released`; listings are unchanged and `transactions` is kept. A backup from just before is in `..\backups`.
 
 **Limit until Step 6:** Steam's offer still looks accepted after a reversal, so this code can miss one. Money is simulated.
 
