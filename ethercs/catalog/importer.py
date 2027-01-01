@@ -1,6 +1,6 @@
 """
 Fills the `assets` table from ByMykel's CS2 item list (https://github.com/ByMykel/CSGO-API).
-Items already stored (matched by name) are left alone, so it is safe to run again.
+Items are matched by name, so it is safe to run again.
 """
 import json
 import logging
@@ -93,22 +93,35 @@ def to_asset(item, collections):
 
 
 def import_items(items):
-    """Adds the missing items. Returns how many were added."""
+    """Adds new items and updates changed ones. Returns how many were added."""
     collections = _collections(items)
-    known = {name.casefold() for (name,) in db.session.query(Asset.name)}
-    added = 0
+    known = {asset.name.casefold(): asset for asset in Asset.query}
+    added = changed = 0
 
     for key, item in items.items():
         if key.startswith("collection"):
             continue
-        asset = to_asset(item, collections)
-        if not asset or asset["name"].casefold() in known:
+        values = to_asset(item, collections)
+        if not values:
             continue
-        known.add(asset["name"].casefold()) # MySQL compares names ignoring case
-        db.session.add(Asset(**asset))
-        added += 1
-        if added % BATCH_SIZE == 0:
+        name = values["name"].casefold()  # MySQL compares names ignoring case
+        asset = known.get(name)
+        if asset is None:
+            known[name] = asset = Asset(**values)
+            db.session.add(asset)
+            added += 1
+            changed += 1
+        else:
+            for column in ("quality", "color", "collection", "min_float", "max_float", "icon_url"):
+                new = values[column]
+                old = getattr(asset, column)
+                if new is not None and (float(old) != float(new) if column.endswith("float") and old is not None
+                                        else old != new):
+                    setattr(asset, column, new)
+                    changed += 1
+        if changed >= BATCH_SIZE:
             db.session.commit()
+            changed = 0
 
     db.session.commit()
     logging.info("Catalogue import added %s items", added)

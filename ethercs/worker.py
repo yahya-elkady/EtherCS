@@ -7,8 +7,11 @@ import logging
 import time
 from datetime import timedelta
 
+from flask import current_app
+
 from ethercs.auth.openid import NONCE_LIFETIME
 from ethercs.cache import cache
+from ethercs.catalog.importer import import_items, read_source
 from ethercs.models import Order, UsedNonce, db, utcnow
 from ethercs.orders import machine, service
 
@@ -31,7 +34,12 @@ def purge_used_nonces():
     db.session.commit()
 
 
-JOBS = (advance_orders, purge_used_nonces)
+def refresh_catalogue():
+    if current_app.config["CATALOG_REFRESH"] and cache().add("catalog:refreshed", "1", 24 * 3600):
+        import_items(read_source())
+
+
+JOBS = (advance_orders, purge_used_nonces, refresh_catalogue)
 
 
 def run_once():

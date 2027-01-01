@@ -10,7 +10,8 @@ Order: 1, 2, 3, 6, 7, 8, 9, 10, 11. Steps 4, 5 and 12 wait for your go-ahead.
 | 3. Order state machine | Done | `step-3-order-states` |
 | 6. Prove the trade | Stage 1 built; needs two Steam test accounts | `step-6-prove-trade` |
 | 7. Extension and seller flow | Built; needs a browser test with real accounts and store releases | `step-7-rebuild` (both repos) |
-| 8, 9, 10, 11 | Not started | – |
+| 8. Item data | Built; needs 100 real items compared with the game | `step-8-item-data` |
+| 9, 10, 11 | Not started | – |
 
 Each step's branch is pushed to `origin` when the step ends (asked on 31 December 2026). Nothing is merged. Each step's branch starts from the previous step's branch.
 
@@ -128,6 +129,22 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 - The Firefox build has not been run in Firefox.
 - "A seller completes a sale without reading instructions" needs a real person.
 - Your own uncommitted line in the extension's `background.js` is still uncommitted.
+
+## Step 8: item data (31 December 2026)
+
+**Changed**
+- Listings keep float, paint seed, paint index, Doppler phase, wear, StatTrak, souvenir, stickers and charms, read from Steam's inventory "asset properties" and the item certificate. Nothing comes from the form.
+- Inspect links have their blanks filled; a link that cannot be completed is dropped.
+- The catalogue import now updates changed items. `CATALOG_REFRESH=1` lets the worker run it daily.
+- Every released order is recorded in `sales`; the suggested price uses the median of the last 20, else the cheapest listing.
+- A delivered item whose float or seed differs from the listing freezes the order.
+
+**Tests:** 77 passed. Migration upgraded, downgraded and checked on a scratch MySQL.
+
+**Not done, needs you**
+- Compare float and seed with the game on 100 items ("Done when"). The certificate format and property IDs come from community sources, not Valve, and have not been checked against a live inventory.
+- Existing listings have no item data; relist them.
+- A licensed price feed needs an account with a provider.
 
 ## Questions for you
 

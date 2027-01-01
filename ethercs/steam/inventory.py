@@ -1,6 +1,8 @@
 import re
 from urllib.parse import parse_qs, urlparse
 
+from ethercs.steam.items import PROPERTY_CERTIFICATE, item_details, property_values
+
 
 def validate_trade_url(trade_url, steam_id):
     """
@@ -30,13 +32,20 @@ def parse_trade_link(trade_link):
 
     return partner, token
 
-def steam_link(description):
-    """The item's inspect link, only if it opens Steam."""
+def steam_link(description, steam_id=None, assetid=None, properties=None):
+    """The item's inspect link with its blanks filled in, only if it opens Steam."""
     actions = description.get("actions")
     link = actions[0].get("link") if actions else None
-    return link if link and link.startswith("steam://") else None
+    if not link or not link.startswith("steam://"):
+        return None
+    certificate = property_values(properties).get(PROPERTY_CERTIFICATE)
+    for blank, value in (("%owner_steamid%", steam_id), ("%assetid%", assetid), ("%propid:6%", certificate)):
+        if value:
+            link = link.replace(blank, str(value))
+    # A link with a blank left in it does not work
+    return None if re.search(r"%(owner_steamid|assetid|propid:\d+)%", link) else link
 
-def parse_and_sort_inventory(raw_inventory):
+def parse_and_sort_inventory(raw_inventory, steam_id=None):
     if not raw_inventory:
         return None
 
@@ -51,6 +60,9 @@ def parse_and_sort_inventory(raw_inventory):
         for desc in descriptions
     }
 
+    properties = {str(p.get("assetid")): p.get("asset_properties")
+                  for p in raw_inventory.get("asset_properties") or []}
+
     inventory = []
     for asset in assets:
         key = (asset['classid'], asset['instanceid'])
@@ -63,7 +75,8 @@ def parse_and_sort_inventory(raw_inventory):
             'name': description.get('name'),
             'market_name': description.get('market_hash_name'),
             'tradable': description.get('tradable'),
-            'inspect_link': steam_link(description),
+            'inspect_link': steam_link(description, steam_id, asset['assetid'], properties.get(asset['assetid'])),
+            'details': item_details(description, properties.get(asset['assetid'])),
             'icon_url': f"https://community.cloudflare.steamstatic.com/economy/image/{description.get('icon_url')}",
             
             'assetid': asset['assetid']
