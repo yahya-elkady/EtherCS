@@ -5,7 +5,7 @@ from sqlalchemy import func
 from ethercs.models import Asset, Listing, db
 
 
-def insert_listing(seller_id, asset_id, assetid, price, icon_url, inspect_link):
+def insert_listing(seller_id, asset_id, assetid, price, icon_url, inspect_link, details=None):
 
     new_listing = Listing(
         seller_id = seller_id,
@@ -13,7 +13,8 @@ def insert_listing(seller_id, asset_id, assetid, price, icon_url, inspect_link):
         assetid = assetid,
         price = price,
         icon_url = icon_url,
-        inspect_link = inspect_link
+        inspect_link = inspect_link,
+        **(details or {})
     )
     db.session.add(new_listing)
     db.session.commit()

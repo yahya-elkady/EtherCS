@@ -43,6 +43,17 @@ class Listing(db.Model):
     icon_url = db.Column(db.Text, nullable=False)
     inspect_link = db.Column(db.Text, nullable=True)
 
+    # This copy of the item, read from Steam when it was listed
+    float_value = db.Column(db.Double, nullable=True, index=True)
+    paint_seed = db.Column(db.Integer, nullable=True, index=True)
+    paint_index = db.Column(db.Integer, nullable=True)
+    phase = db.Column(db.String(16), nullable=True)
+    wear = db.Column(db.String(2), nullable=True)
+    stattrak = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
+    souvenir = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
+    stickers = db.Column(db.JSON, nullable=True)  # [{name, id, slot, wear}]
+    charms = db.Column(db.JSON, nullable=True)
+
     status = db.Column(Enum(
         'Active', 'Inactive', 'Locked',
         'Sold', 'Removed', name='status'),
@@ -133,6 +144,18 @@ def _refuse_change(mapper, connection, target):
 
 event.listen(OrderEvent, "before_update", _refuse_change)
 event.listen(OrderEvent, "before_delete", _refuse_change)
+
+class Sale(db.Model):
+    """A completed sale, for price history."""
+    __tablename__ = "sales"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False, unique=True)
+    asset_id = db.Column(db.Integer, db.ForeignKey('assets.id'), nullable=False, index=True)
+    price = db.Column(db.Numeric(10, 2), nullable=False)
+    float_value = db.Column(db.Double, nullable=True)
+    paint_seed = db.Column(db.Integer, nullable=True)
+    sold_at = db.Column(db.DateTime, default=naive_now, nullable=False, index=True)
 
 class Notification(db.Model):
     __tablename__ = "notifications"

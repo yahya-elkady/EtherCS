@@ -11,10 +11,11 @@ from ethercs.auth.queries import get_user_by_user_id
 from ethercs.crypto import decrypt
 from ethercs.escrow.payments import payments
 from ethercs.listings.queries import get_listing_by_id
-from ethercs.models import Listing, Order, db, naive_now
+from ethercs.models import Listing, Order, Sale, db, naive_now
 from ethercs.orders import machine as m
 from ethercs.orders.offers import read_offer, read_trade
 from ethercs.steam.client import fetch_inventory
+from ethercs.steam.items import differs
 
 PAYMENT_WINDOW = timedelta(minutes=15)
 DELIVERY_WINDOW = timedelta(hours=12)  # from payment
@@ -76,6 +77,10 @@ def _settle(order_id, from_status, move, note):
     if not m.transition(order_id, from_status, to_status, "payment", note):
         db.session.rollback()
         return False
+    if to_status == m.RELEASED:
+        listing = get_listing_by_id(order.listing_id)
+        db.session.add(Sale(order_id=order_id, asset_id=listing.asset_id, price=order.amount,
+                            float_value=listing.float_value, paint_seed=listing.paint_seed))
     db.session.commit()
     return True
 
@@ -128,28 +133,36 @@ def _ask_steam(order):
     return read_offer(key, order.trade_offer_id, buyer.steam_id, listing.assetid)
 
 
-def _item_left_buyer(order, buyer_steam_id):
+def _buyer_item_problem(order, buyer_steam_id):
     """
-    True when the item was seen in the buyer's inventory and is gone while Steam still protects it.
-    A private inventory, or an item never seen there, says nothing.
+    Why the buyer's inventory contradicts the delivery, or None: the item differs from the one
+    listed, or it was seen there and is gone while Steam still protects it. A private inventory,
+    or an item never seen there, says nothing.
     """
     if not order.received_assetid or naive_now() - order.delivered_at >= TRADE_PROTECTION:
-        return False
+        return None
     inventory = fetch_inventory(str(buyer_steam_id))
     if inventory is None:
-        return False
-    if any(str(a.get("assetid")) == str(order.received_assetid) for a in inventory["assets"]):
-        if not order.item_seen_at:
-            order.item_seen_at = naive_now()
-            db.session.commit()
-        return False
-    return order.item_seen_at is not None
+        return None
+    assetid = str(order.received_assetid)
+    if not any(str(a.get("assetid")) == assetid for a in inventory["assets"]):
+        return "The item is no longer in the buyer's inventory" if order.item_seen_at else None
+
+    listing = get_listing_by_id(order.listing_id)
+    properties = next((p.get("asset_properties") for p in inventory.get("asset_properties") or []
+                       if str(p.get("assetid")) == assetid), None)
+    if differs(listing.float_value, listing.paint_seed, properties):
+        return "The delivered item is not the copy that was listed"
+    if not order.item_seen_at:
+        order.item_seen_at = naive_now()
+        db.session.commit()
+    return None
 
 
 def _check_delivered(order_id, sweep):
     """
     'confirmed' if the offer and the trade both still stand, 'reversed' (and refunded),
-    'mismatch', 'missing' (and frozen), or 'unknown'.
+    'mismatch', 'missing' (the item is gone or different; frozen), or 'unknown'.
     """
     order = get_order(order_id)
     verdict, trade_id = _ask_steam(order)
@@ -173,8 +186,9 @@ def _check_delivered(order_id, sweep):
             _check_other_trades(order_id, seller_id, buyer_id)
         return "reversed"
 
-    if _item_left_buyer(get_order(order_id), buyer_steam_id):
-        freeze(order_id, "The item is no longer in the buyer's inventory", "system")
+    problem = _buyer_item_problem(get_order(order_id), buyer_steam_id)
+    if problem:
+        freeze(order_id, problem, "system")
         return "missing"
 
     if verdict == "mismatch":

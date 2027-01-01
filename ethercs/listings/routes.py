@@ -31,7 +31,7 @@ def home():
 def inventory():
     user = get_user_by_user_id(session.get('user_id'))
     steam_id = session.get('steam_id')
-    inventory = parse_and_sort_inventory(fetch_inventory(steam_id))
+    inventory = parse_and_sort_inventory(fetch_inventory(steam_id), steam_id)
     return render_template('inventory.html', steam_id=steam_id, inventory=inventory, user=user)
 
 
@@ -45,7 +45,8 @@ def list_item():
         return "Invalid price", 400
 
     # Item details come from Steam, never from the form
-    inventory = parse_and_sort_inventory(fetch_inventory(session.get('steam_id')))
+    steam_id = session.get('steam_id')
+    inventory = parse_and_sort_inventory(fetch_inventory(steam_id), steam_id)
     if not inventory:
         return "Could not load your Steam inventory, try again", 502
 
@@ -60,7 +61,8 @@ def list_item():
     if not asset_data:
         return "Invalid item", 400
 
-    insert_listing(seller_id, asset_data.id, int(assetid), price, item['icon_url'], item['inspect_link'])
+    insert_listing(seller_id, asset_data.id, int(assetid), price, item['icon_url'], item['inspect_link'],
+                   item['details'])
     return redirect(url_for("listings.inventory"))
 
 

@@ -69,7 +69,7 @@ def fetch_trade_status(api_key, trade_id):
 
 
 def fetch_inventory(steam_id):
-    """The whole CS2 inventory as {'assets': [...], 'descriptions': [...]}, or None on failure."""
+    """The whole CS2 inventory as {'assets', 'descriptions', 'asset_properties'}, or None on failure."""
     key = f"inventory:{steam_id}"
     cached = cache().get(key)
     if cached:
@@ -77,7 +77,7 @@ def fetch_inventory(steam_id):
 
     url = f"https://steamcommunity.com/inventory/{steam_id}/730/2"
     params = {"l": "english", "count": INVENTORY_PAGE_SIZE}
-    assets, descriptions = [], []
+    assets, descriptions, properties = [], [], []
 
     for _ in range(MAX_INVENTORY_PAGES):
         page = _get_json(url, dict(params))
@@ -85,11 +85,12 @@ def fetch_inventory(steam_id):
             return None # a partial inventory would look like missing items
         assets += page.get("assets", [])
         descriptions += page.get("descriptions", [])
+        properties += page.get("asset_properties", [])
         if not page.get("more_items"):
             break
         params["start_assetid"] = page["last_assetid"]
 
-    inventory = {"assets": assets, "descriptions": descriptions}
+    inventory = {"assets": assets, "descriptions": descriptions, "asset_properties": properties}
     cache().set(key, json.dumps(inventory), current_app.config["INVENTORY_CACHE_SECONDS"])
     logging.info("Inventory fetched for SteamID %s", steam_id)
     return inventory
