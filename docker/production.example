@@ -1,0 +1,19 @@
+# Copy to .env.production on the server (git ignores it) and fill in. Never commit the copy.
+SITE_DOMAIN=ethercs.example
+BASE_URL=https://ethercs.example
+DB_PASSWORD=
+# python -c "import secrets; print(secrets.token_hex(32))"
+SECRET_KEY=
+# python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# Keep a copy of this somewhere else: without it the saved API keys in a backup cannot be read.
+FERNET_KEY=
+STEAM_API_KEY=
+# Optional: error reports
+SENTRY_DSN=
+# Optional: email alerts
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+MAIL_FROM=
+CATALOG_REFRESH=1

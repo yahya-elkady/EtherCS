@@ -50,6 +50,16 @@ def _cross_site():
     return not expected or not hmac.compare_digest(sent.encode(), expected.encode())
 
 
+def security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'self'")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if current_app.config["BASE_URL"].startswith("https://"):
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return response
+
+
 def protect_request():
     if _rate_limited():
         return jsonify(success=False, message="Too many requests, try again in a minute"), 429

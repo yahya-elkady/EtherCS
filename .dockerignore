@@ -14,3 +14,6 @@ app_misc.py
 .pytest_cache
 scripts
 docs
+
+# Database backups
+backups
