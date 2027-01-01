@@ -46,8 +46,9 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 
 Package layout, one baseline migration, background worker, inventory paging and caching, catalogue import script, Docker Compose, tests in CI, separate settings.
 
+Approved on 31 December 2026: Step 2 may download Python packages from PyPI and Docker images.
+
 ## Questions for you
 
 1. **Steam API key setting.** Step 1 says to delete it because nothing used it. The server now uses it to verify offers, so I kept it. My suggestion: delete it in Step 6, when the extension-based check replaces it. Is that all right, or should it go now (sales then cannot settle until Step 6)?
-2. **Downloads for Step 2.** It needs new packages from PyPI (for example `redis`, `pytest`, `ruff`) and Docker images (MySQL, Redis). Docker is installed. May I download these? Without a yes, I will do the parts of Step 2 that need no download and stop there.
-3. **The plan file.** Should I copy `ETHERCS_PLAN.md` into the repo so it is versioned with the work?
+2. **The plan file.** Should I copy `ETHERCS_PLAN.md` into the repo so it is versioned with the work?
