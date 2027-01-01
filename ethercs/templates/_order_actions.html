@@ -1,0 +1,35 @@
+{# What this person can do about an order now. Needs `order` and `selling`. #}
+{% if selling %}
+  {% if order.status == "Funded" %}
+    <button class="btn btn-primary accept-trade-btn" type="button" data-id="{{ order.order_id }}">Accept sale</button>
+  {% elif order.status == "SellerAccepted" and not order.trade_offer_id %}
+    <button class="btn btn-primary send-trade-btn" type="button" data-id="{{ order.order_id }}">Send with the extension</button>
+    <button class="btn manual-trade-btn" type="button" data-id="{{ order.order_id }}">Send by hand (phone or no extension)</button>
+    <div class="manual-trade panel" hidden>
+      <ol>
+        <li><a class="manual-link" target="_blank" rel="noopener">Open a trade offer to {{ order.other_name }}</a>. It opens in Steam.</li>
+        <li>Add only <strong>{{ order.market_name }}</strong> from your inventory, ask for nothing, and send it.</li>
+        <li>Open the offer you sent and paste its address or number here:
+          <div class="row">
+            <input class="manual-offer" inputmode="url" aria-label="Offer address or number" placeholder="steamcommunity.com/tradeoffer/…">
+            <button class="btn btn-primary manual-submit" type="button" data-id="{{ order.order_id }}">I sent it</button>
+          </div>
+        </li>
+      </ol>
+    </div>
+  {% elif order.status == "SellerAccepted" %}
+    <span class="small muted">Checking your offer with Steam. Confirm it in the Steam app if asked.</span>
+  {% elif order.status == "OfferSent" %}
+    <span class="small muted">Waiting for the buyer to accept the offer.</span>
+  {% elif order.status == "InProtection" %}
+    <span class="small muted">You are paid after Steam's protection period, about 8 days after delivery.</span>
+  {% endif %}
+{% else %}
+  {% if order.status == "OfferSent" %}
+    <a class="btn btn-primary" href="https://steamcommunity.com/tradeoffer/{{ order.trade_offer_id }}/" target="_blank" rel="noopener">Open the trade offer</a>
+    <span class="small muted">Accept it only if it gives you this item and asks for nothing.</span>
+  {% elif order.status == "InProtection" %}
+    <button class="btn btn-danger report-problem-btn" type="button" data-id="{{ order.order_id }}" data-reason="not_received">I did not receive it</button>
+    <button class="btn btn-danger report-problem-btn" type="button" data-id="{{ order.order_id }}" data-reason="reverted">The trade was reversed</button>
+  {% endif %}
+{% endif %}

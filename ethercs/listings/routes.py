@@ -1,68 +1,114 @@
-from flask import Blueprint, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from ethercs.auth.decorators import login_required
 from ethercs.auth.queries import get_user_by_user_id
 from ethercs.catalog.queries import get_asset_data_by_id, get_asset_data_by_name
-from ethercs.listings.prices import parse_price
+from ethercs.errors import fail
+from ethercs.listings import search
+from ethercs.listings.prices import parse_price, suggested_price
 from ethercs.listings.queries import (
     build_listings_by_seller,
-    build_marketplace_data,
     get_listing_by_id,
-    get_listings_by_asset,
     insert_listing,
     is_listing,
     remove_listing,
     update_listing_price,
 )
+from ethercs.models import Listing, Watch, db
+from ethercs.orders.queries import escrow_totals, seller_gets, seller_record
 from ethercs.steam.client import fetch_inventory
 from ethercs.steam.inventory import parse_and_sort_inventory
 
 bp = Blueprint('listings', __name__)
 
 
+CART_LIMIT = 20
+
+
+def current_user():
+    return get_user_by_user_id(session.get('user_id'))
+
+
+def back(default):
+    """The local page a form came from."""
+    target = request.form.get("next", "")
+    return redirect(target if target.startswith("/") and not target.startswith(("//", "/\\")) else url_for(default))
+
+
 @bp.route("/")
 def home():
-    user = get_user_by_user_id(session.get('user_id'))
-    return render_template('home.html', user=user)
+    newest = search.active_listings().order_by(Listing.created_at.desc(), Listing.id.desc()).limit(8).all()
+    return render_template('home.html', user=current_user(), totals=escrow_totals(), newest=newest)
 
 
 @bp.route("/inventory/")
 @login_required
 def inventory():
-    user = get_user_by_user_id(session.get('user_id'))
     steam_id = session.get('steam_id')
-    inventory = parse_and_sort_inventory(fetch_inventory(steam_id), steam_id)
-    return render_template('inventory.html', steam_id=steam_id, inventory=inventory, user=user)
+    raw = fetch_inventory(steam_id)
+    items = parse_and_sort_inventory(raw, steam_id) or []
+
+    listed = {row.assetid for row in db.session.query(Listing.assetid).filter(
+        Listing.seller_id == session.get('user_id'), Listing.status.in_(("Active", "Locked")))}
+    suggestions = {}
+    for item in items:
+        item["listed"] = int(item["assetid"]) in listed
+        name = item["market_name"]
+        if name not in suggestions:
+            asset = get_asset_data_by_name(name)
+            suggestions[name] = (asset, *suggested_price(asset.id)) if asset else (None, None, None)
+        asset, item["suggested"], item["suggested_from"] = suggestions[name]
+        item["sellable"] = bool(asset) and item["tradable"] == 1 and not item["listed"]
+
+    return render_template('inventory.html', user=current_user(), items=items, failed=raw is None,
+                           fee_bps=current_app.config["FEE_BPS"])
 
 
 @bp.route("/inventory/list", methods=['POST'])
 @login_required
 def list_item():
+    """Lists one item, or every ticked one. Nothing is listed unless all of them are valid."""
     seller_id = session.get("user_id")
-    assetid = request.form.get('assetid', '')
-    price = parse_price(request.form.get('price'))
-    if price is None:
-        return "Invalid price", 400
+    assetids = request.form.getlist('assetid')[:100]
+    if not assetids:
+        return fail("Pick at least one item", 400)
+    prices = {a: parse_price(request.form.get(f'price_{a}') or request.form.get('price')) for a in assetids}
+    if None in prices.values():
+        return fail("Invalid price", 400)
 
     # Item details come from Steam, never from the form
     steam_id = session.get('steam_id')
     inventory = parse_and_sort_inventory(fetch_inventory(steam_id), steam_id)
     if not inventory:
-        return "Could not load your Steam inventory, try again", 502
+        return fail("Could not load your Steam inventory, try again", 502)
+    owned = {i['assetid']: i for i in inventory}
 
-    item = next((i for i in inventory if i['assetid'] == assetid), None)
-    if not item or item['tradable'] != 1:
-        return "Item is not a tradable item in your inventory", 400
+    ready = []
+    for assetid in dict.fromkeys(assetids):
+        item = owned.get(assetid)
+        if not item or item['tradable'] != 1:
+            return fail("That is not a tradable item in your inventory", 400)
+        if is_listing(int(assetid), seller_id):
+            return fail("Item already listed", 409)
+        asset = get_asset_data_by_name(item['market_name'])
+        if not asset:
+            return fail(f"Invalid item: {item['market_name']} is not in the catalogue", 400)
+        ready.append((asset.id, int(assetid), prices[assetid], item))
 
-    if is_listing(int(assetid), seller_id):
-        return "Item already listed", 409
-
-    asset_data = get_asset_data_by_name(item['market_name'])
-    if not asset_data:
-        return "Invalid item", 400
-
-    insert_listing(seller_id, asset_data.id, int(assetid), price, item['icon_url'], item['inspect_link'],
-                   item['details'])
+    for asset_id, assetid, price, item in ready:
+        insert_listing(seller_id, asset_id, assetid, price, item['icon_url'], item['inspect_link'],
+                       item['details'])
+    flash(f"Listed {len(ready)} item{'s' if len(ready) != 1 else ''}")
     return redirect(url_for("listings.inventory"))
 
 
@@ -90,13 +136,13 @@ def my_listings_edit():
     listing_id = request.form.get('listing_id', type=int)
     new_price = parse_price(request.form.get('new_price'))
     if listing_id is None or new_price is None:
-        return "Invalid", 400
+        return fail("Invalid request", 400)
 
     error = listing_error(listing_id)
     if error:
-        return error
+        return fail(*error)
     if not update_listing_price(listing_id, session.get('user_id'), new_price):
-        return "Listing can no longer be edited", 409
+        return fail("Listing can no longer be edited", 409)
     return redirect(url_for('listings.my_listings'))
 
 
@@ -105,26 +151,115 @@ def my_listings_edit():
 def my_listings_delete():
     listing_id = request.form.get('listing_id', type=int)
     if listing_id is None:
-        return "Invalid", 400
+        return fail("Invalid request", 400)
 
     error = listing_error(listing_id)
     if error:
-        return error
+        return fail(*error)
     if not remove_listing(listing_id, session.get('user_id')):
-        return "Listing can no longer be deleted", 409
+        return fail("Listing can no longer be deleted", 409)
     return redirect(url_for('listings.my_listings'))
 
 
 @bp.route("/market")
 def market():
-    user = get_user_by_user_id(session.get('user_id'))
-    assets = build_marketplace_data()
-    return render_template('market.html', user=user, assets=assets)
+    listings, total, page, pages = search.search(request.args)
+    # What is actually filtering: an empty form field and the sort order are not
+    filters = {name: [v for v in values if v] for name, values in request.args.to_dict(flat=False).items()
+               if name != "page" and any(values)}
+    if filters.get("sort") == ["price_asc"]:
+        del filters["sort"]
+    return render_template('market.html', user=current_user(), listings=listings, total=total, page=page,
+                           pages=pages, filters=filters, choices=search.filter_choices(),
+                           wears=search.WEARS, sorts=search.SORTS)
 
 
 @bp.route("/market/item/<int:asset_id>/")
 def market_item(asset_id):
-    user = get_user_by_user_id(session.get('user_id'))
-    asset_data = get_asset_data_by_id(asset_id)
-    listings = get_listings_by_asset(asset_id)
-    return render_template('market-item.html', asset=asset_data, listings=listings, user=user)
+    asset = get_asset_data_by_id(asset_id)
+    if not asset:
+        abort(404)
+    listings = search.active_listings().filter(Listing.asset_id == asset_id).order_by(Listing.price).all()
+    sales = search.recent_sales(asset_id)
+    watch = Watch.query.filter_by(user_id=session.get('user_id'), asset_id=asset_id).first()
+    return render_template('market-item.html', user=current_user(), asset=asset, listings=listings,
+                           sales=sales, chart=search.chart(sales), watch=watch)
+
+
+@bp.route("/listing/<int:listing_id>")
+def listing_page(listing_id):
+    listing = get_listing_by_id(listing_id)
+    if not listing or listing.status == "Removed":
+        abort(404)
+    sales = search.recent_sales(listing.asset_id)
+    watch = Watch.query.filter_by(user_id=session.get('user_id'), asset_id=listing.asset_id).first()
+    seller = get_user_by_user_id(listing.seller_id)
+    return render_template('listing.html', user=current_user(), listing=listing, seller=seller,
+                           record=seller_record(seller.id), sales=sales, chart=search.chart(sales),
+                           similar=search.similar_listings(listing), watch=watch,
+                           in_cart=listing.id in session.get("cart", []),
+                           receives=seller_gets(listing.price, current_app.config["FEE_BPS"]))
+
+
+@bp.route("/cart")
+def cart():
+    ids = session.get("cart", [])
+    listings = search.active_listings().filter(Listing.id.in_(ids)).all() if ids else []
+    gone = len(ids) - len(listings)
+    session["cart"] = [listing.id for listing in listings]
+    return render_template('cart.html', user=current_user(), listings=listings, gone=gone,
+                           total=sum((listing.price for listing in listings), 0))
+
+
+@bp.route("/cart/add", methods=['POST'])
+def cart_add():
+    listing_id = request.form.get("listing_id", type=int)
+    listing = get_listing_by_id(listing_id) if listing_id else None
+    if not listing or listing.status != "Active" or listing.seller_id == session.get("user_id"):
+        return fail("That listing cannot be added to your cart", 409)
+    items = session.get("cart", [])
+    if listing_id not in items:
+        session["cart"] = [*items, listing_id][-CART_LIMIT:]
+    flash("Added to your cart")
+    return back("listings.cart")
+
+
+@bp.route("/cart/remove", methods=['POST'])
+def cart_remove():
+    session["cart"] = [i for i in session.get("cart", []) if i != request.form.get("listing_id", type=int)]
+    return back("listings.cart")
+
+
+@bp.route("/watchlist")
+@login_required
+def watchlist():
+    watches = Watch.query.filter_by(user_id=session['user_id']).order_by(Watch.id.desc()).all()
+    rows = []
+    for watch in watches:
+        cheapest = (search.active_listings().filter(Listing.asset_id == watch.asset_id)
+                    .order_by(Listing.price).first())
+        rows.append((watch, get_asset_data_by_id(watch.asset_id), cheapest))
+    return render_template('watchlist.html', user=current_user(), rows=rows)
+
+
+@bp.route("/watch", methods=['POST'])
+@login_required
+def watch_item():
+    asset_id = request.form.get("asset_id", type=int)
+    raw = (request.form.get("max_price") or "").strip()
+    max_price = parse_price(raw) if raw else None
+    if not asset_id or not get_asset_data_by_id(asset_id) or (raw and max_price is None):
+        return fail("Invalid request", 400)
+    watch = Watch.query.filter_by(user_id=session['user_id'], asset_id=asset_id).first()
+    if request.form.get("remove"):
+        if watch:
+            db.session.delete(watch)
+            flash("Removed from your watchlist")
+    else:
+        if not watch:
+            watch = Watch(user_id=session['user_id'], asset_id=asset_id)
+            db.session.add(watch)
+        watch.max_price = max_price
+        flash("Saved to your watchlist")
+    db.session.commit()
+    return back("listings.watchlist")

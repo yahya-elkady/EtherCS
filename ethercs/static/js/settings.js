@@ -1,84 +1,31 @@
-document.getElementById("save-api-key").addEventListener("click", async () => {
-    const apiKey = document.getElementById("steam-api-key").value;
+async function save(setting, value) {
+  const result = await EtherCS.post("/api/me/save-settings", { setting, value });
+  EtherCS.toast(result.ok ? "Saved." : result.message, result.ok ? "good" : "bad");
+  return result.ok;
+}
 
-    const response = await fetch("/api/me/save-settings", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content,
-        },
-        body: JSON.stringify({
-            setting: "steam_api_key",
-            value: apiKey,
-        }),
-    });
-
-    const result = await response.json();
-    document.getElementById("settings-message").innerText = result.message;
-});
-
-document.getElementById("save-trade-link").addEventListener("click", async () => {
-    const tradeUrl = document.getElementById("trade-link").value;
-
-    const response = await fetch("/api/me/save-settings", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content,
-        },
-        body: JSON.stringify({
-            setting: "trade_link",
-            value: tradeUrl,
-        }),
-    });
-
-    const result = await response.json();
-    document.getElementById("settings-message").innerText = result.message;
+document.querySelectorAll(".setting-form").forEach((form) => {
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    const input = form.querySelector("input");
+    EtherCS.busy(button, true);
+    const ok = await save(form.dataset.setting, input.value);
+    EtherCS.busy(button, false);
+    if (ok && input.type === "password") location.reload();
+  });
 });
 
 document.getElementById("connect-wallet-button").addEventListener("click", async () => {
-    if (typeof window.ethereum !== "undefined") {
-        try {
-            const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
-            const walletAddress = accounts[0];
-            document.getElementById("wallet-address").innerText = `Connected: ${walletAddress}`;
-            
-            await fetch("/api/me/save-settings", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content,
-                },
-                body: JSON.stringify({
-                    setting: "wallet_address",
-                    value: walletAddress 
-                }),
-            });
-            
-        } catch (error) {
-            console.error("User denied connection or error occurred", error);
-            document.getElementById("wallet-address").innerText = "Connection failed.";
-        }
-    } else {
-        alert("MetaMask is not installed.");
-    }
-});
-
-// all code for opening new windows - for "To get" buttons //
-
-function openControlledWindow(url) {
-    const name = "MyWindow";
-    const features = "width=600,height=800,menubar=no,toolbar=no,location=no,status=no,resizable=no,scrollbars=yes";
-
-    window.open(url, name, features);
-}
-
-document.getElementById("get-api-key").addEventListener("click", function(event) {
-    event.preventDefault();
-    openControlledWindow("https://steamcommunity.com/dev/apikey");
-});
-
-document.getElementById("get-trade-link").addEventListener("click", function(event) {
-    event.preventDefault();
-    openControlledWindow("http://steamcommunity.com/my/tradeoffers/privacy#trade_offer_access_url");
+  const shown = document.getElementById("wallet-address");
+  if (!window.ethereum) {
+    EtherCS.toast("No wallet found in this browser.");
+    return;
+  }
+  try {
+    const [address] = await window.ethereum.request({ method: "eth_requestAccounts" });
+    if (await save("wallet_address", address)) shown.textContent = address;
+  } catch {
+    EtherCS.toast("The wallet connection was refused.");
+  }
 });

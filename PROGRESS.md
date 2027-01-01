@@ -11,7 +11,8 @@ Order: 1, 2, 3, 6, 7, 8, 9, 10, 11. Steps 4, 5 and 12 wait for your go-ahead.
 | 6. Prove the trade | Stage 1 built; needs two Steam test accounts | `step-6-prove-trade` |
 | 7. Extension and seller flow | Built; needs a browser test with real accounts and store releases | `step-7-rebuild` (both repos) |
 | 8. Item data | Built; needs 100 real items compared with the game | `step-8-item-data` |
-| 9, 10, 11 | Not started | – |
+| 9. Design and every page | Built; the 30-second test needs a person | `step-9-design` |
+| 10, 11 | Not started | – |
 
 Each step's branch is pushed to `origin` when the step ends (asked on 31 December 2026). Nothing is merged. Each step's branch starts from the previous step's branch.
 
@@ -145,6 +146,23 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 - Compare float and seed with the game on 100 items ("Done when"). The certificate format and property IDs come from community sources, not Valve, and have not been checked against a live inventory.
 - Existing listings have no item data; relist them.
 - A licensed price feed needs an account with a provider.
+
+## Step 9: design and pages (31 December 2026)
+
+**Changed**
+- `DESIGN.md` and a new stylesheet; every page rebuilt on them, with loading, empty and error states.
+- Market search and filters kept in the URL, item and listing pages with price history and seller record, sell page for many items with suggested price and amount received, order page with a timeline, home page with held-versus-owed totals, cart and watchlist.
+- A seller fee of 1.5% (`FEE_BPS`), fixed when an order is placed. This follows the plan's suggestion; say if you want another.
+- No TypeScript or Vite: no page needed it.
+
+**Screenshots:** `docs/screenshots/`, every page at 390 and 1280 pixels wide. They use a pretend Steam and drawn placeholder items (`python scripts/demo_server.py`, then `node scripts/screenshots.mjs`).
+
+**Tests:** 86 passed. The screenshot run found no sideways scrolling, unlabelled fields, script errors or pages over 2 seconds.
+
+**Not done, needs you**
+- Time someone finding a 0.15–0.18 AK-47 Redline on a phone.
+- Check the pages with your own inventory and real item images.
+- Screen reader testing.
 
 ## Questions for you
 

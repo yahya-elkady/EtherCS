@@ -110,6 +110,7 @@ class Order(db.Model):
 
     amount = db.Column(db.Numeric(10, 2), nullable=False)
     payment_reference = db.Column(db.String(66), nullable=False)
+    fee_bps = db.Column(db.Integer, nullable=False, default=0, server_default="0")  # fixed at funding
 
     # Changed only by ethercs/orders/machine.py
     status = db.Column(Enum(
@@ -156,6 +157,16 @@ class Sale(db.Model):
     float_value = db.Column(db.Double, nullable=True)
     paint_seed = db.Column(db.Integer, nullable=True)
     sold_at = db.Column(db.DateTime, default=naive_now, nullable=False, index=True)
+
+class Watch(db.Model):
+    __tablename__ = "watches"
+    __table_args__ = (db.UniqueConstraint("user_id", "asset_id"),)
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    asset_id = db.Column(db.Integer, db.ForeignKey('assets.id'), nullable=False, index=True)
+    max_price = db.Column(db.Numeric(10, 2), nullable=True)
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
 
 class Notification(db.Model):
     __tablename__ = "notifications"

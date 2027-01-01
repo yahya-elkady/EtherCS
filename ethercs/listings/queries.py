@@ -1,8 +1,6 @@
 import logging
 
-from sqlalchemy import func
-
-from ethercs.models import Asset, Listing, db
+from ethercs.models import Listing, db
 
 
 def insert_listing(seller_id, asset_id, assetid, price, icon_url, inspect_link, details=None):
@@ -86,47 +84,9 @@ def build_listings_by_seller(seller_id):
                 'inspect_link': listing.inspect_link,
                 'market_name': listing.asset.name,
                 'weapon_type': listing.asset.weapon_type,
-                'exterior': listing.asset.exterior
+                'exterior': listing.asset.exterior,
+                'float_value': listing.float_value,
             }
             for listing in listings
         ]
     return None
-
-
-def build_marketplace_data():
-    assets = (
-        db.session.query(
-            Listing.asset_id,
-            Asset.name,
-            Asset.icon_url.label('icon'),
-            func.count(Listing.id).label('total_listings'),
-            func.min(Listing.price).label('min_price')
-        )
-        .join(Asset, Listing.asset_id == Asset.id)
-        .filter(Listing.status == 'Active')
-        .group_by(Listing.asset_id, Asset.name, Asset.icon_url)
-        .order_by(func.min(Listing.price).asc())
-        .all()
-    )
-    return [
-        {
-            'id': asset.asset_id,
-            'market_name': asset.name,
-            'icon': asset.icon,
-            'total_listings': asset.total_listings,
-            'min_price': asset.min_price
-        }
-        for asset in assets
-    ]
-
-
-def get_listings_by_asset(asset_id):
-    return (
-        Listing.query
-        .filter_by(
-            asset_id=asset_id,
-            status='Active'
-            )
-        .order_by(Listing.price.asc())
-        .all()
-    )

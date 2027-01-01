@@ -1,0 +1,15 @@
+{% from "_macros.html" import status_badge %}
+<ul class="list">
+  {% for order in orders %}
+    <li class="line">
+      <span class="well"><img src="{{ order.icon_url }}" alt=""></span>
+      <div>
+        <a href="{{ url_for('orders.order_page', order_id=order.order_id) }}">{{ order.market_name }}</a><br>
+        <span class="small muted">{{ 'Buyer' if selling else 'Seller' }}: {{ order.other_name }} · order #{{ order.order_id }}</span><br>
+        {{ status_badge(order.status, order.status_label) }}
+      </div>
+      <span class="price">${{ order.amount }}</span>
+      <div class="extra row">{% include "_order_actions.html" %}</div>
+    </li>
+  {% endfor %}
+</ul>

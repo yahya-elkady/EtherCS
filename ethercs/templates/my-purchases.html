@@ -1,29 +1,15 @@
 {% extends "base.html" %}
-
-{% block title %}EtherCS | My Purchases{% endblock %}
-
+{% from "_macros.html" import empty_state %}
+{% block title %}EtherCS | Purchases{% endblock %}
 {% block content %}
-    {% if purchases %}
-    {% for purchase in purchases %}
-        <img src="{{ purchase.icon_url }}" alt="{{ purchase.market_name }}" width="120" height="90">
-
-        <p>{{ purchase.market_name }}  |  ${{ purchase.amount }}</p>
-        <p>Seller: {{ purchase.other_name }}</p>
-        <p>Status: {{ purchase.status_label }}</p>
-
-        {% if purchase.status == "OfferSent" %}
-            <p>Offer has been sent, please accept the offer.</p>
-            <a href="https://steamcommunity.com/tradeoffer/{{ purchase.trade_offer_id }}/" target="_blank">
-                <button>Trade Offer</button>
-            </a>
-        {% elif purchase.status == "InProtection" %}
-            <button class="report-problem-btn" data-id="{{ purchase.order_id }}" data-reason="not_received">I did not receive it</button>
-            <button class="report-problem-btn" data-id="{{ purchase.order_id }}" data-reason="reverted">The trade was reversed</button>
-        {% endif %}
-
-    {% endfor %}
-    {% else %}
-    <p>You haven't purchased anything, go to <a href="/market">market</a>.</p>
-    {% endif %}
-    <script src="{{ url_for('static', filename='js/my-purchases.js') }}"></script>
+<h1>Purchases</h1>
+{% if purchases %}
+  {% set orders, selling = purchases, false %}
+  {% include "_orders.html" %}
+{% else %}
+  {{ empty_state("No purchases yet", "Your orders and their progress appear here.", url_for('listings.market'), "Browse the market") }}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='js/orders.js') }}"></script>
 {% endblock %}

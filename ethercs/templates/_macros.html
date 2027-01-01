@@ -1,0 +1,58 @@
+{% macro float_bar(value) %}
+{% if value is not none %}<div class="float" role="img" aria-label="Float {{ '%.6f'|format(value) }}"><i style="left: {{ (value * 100)|round(2) }}%"></i></div>{% endif %}
+{% endmacro %}
+
+{% macro wear_line(listing) %}
+<span class="small muted">
+  {%- if listing.stattrak %}StatTrak™ · {% endif %}
+  {%- if listing.souvenir %}Souvenir · {% endif %}
+  {%- if listing.float_value is not none %}{{ listing.wear }} <span class="num">{{ '%.4f'|format(listing.float_value) }}</span>
+  {%- else %}{{ listing.asset.exterior or listing.asset.weapon_type or listing.asset.type }}{% endif %}
+  {%- if listing.phase %} · {{ listing.phase }}{% endif %}
+</span>
+{% endmacro %}
+
+{% macro item_card(listing) %}
+<li class="card">
+  <span class="well" {% if listing.asset.color %}style="--rarity: {{ listing.asset.color }}"{% endif %}><img src="{{ listing.icon_url }}" alt="" loading="lazy"></span>
+  <div class="card-body">
+    <a class="title" href="{{ url_for('listings.listing_page', listing_id=listing.id) }}">{{ listing.asset.name }}</a>
+    {{ wear_line(listing) }}
+    {{ float_bar(listing.float_value) }}
+    <span class="foot price">${{ listing.price }}</span>
+  </div>
+</li>
+{% endmacro %}
+
+{% macro empty_state(title, text, link=None, label=None) %}
+<div class="empty">
+  <h2>{{ title }}</h2>
+  <p>{{ text }}</p>
+  {% if link %}<a class="btn btn-primary" href="{{ link }}">{{ label }}</a>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro sales_chart(chart, sales) %}
+<section class="panel">
+  <h2>Price history</h2>
+  {% if chart %}
+    <svg class="chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="Sale prices from ${{ chart.low }} to ${{ chart.high }}"><polyline points="{{ chart.points }}"/></svg>
+    <p class="small muted">Low ${{ chart.low }} · high ${{ chart.high }}</p>
+  {% endif %}
+  {% if sales %}
+    <ul class="list small">
+      {% for sale in sales[:8] %}
+        <li class="row between"><span class="muted">{{ sale.sold_at.strftime('%d %b %Y') }}{% if sale.float_value is not none %} · float <span class="num">{{ '%.4f'|format(sale.float_value) }}</span>{% endif %}</span><span class="num">${{ sale.price }}</span></li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">No completed sales of this item here yet.</p>
+  {% endif %}
+</section>
+{% endmacro %}
+
+{% macro status_badge(status, label) %}
+<span class="badge {% if status == 'Released' %}badge-good{% elif status in ('Refunded', 'Expired', 'Frozen') %}badge-bad{% else %}badge-warn{% endif %}">{{ label }}</span>
+{% endmacro %}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
