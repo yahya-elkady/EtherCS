@@ -1,0 +1,64 @@
+# Local development: `docker compose up`, then open http://localhost:3000
+# The passwords here are for a database that is not reachable from outside Docker.
+x-app: &app
+  build: .
+  image: ethercs
+  environment:
+    APP_ENV: development
+    BASE_URL: http://localhost:${ETHERCS_PORT:-3000}
+    DB_URI: mysql+pymysql://ethercs:dev-only@db/ethercs
+    REDIS_URL: redis://redis:6379/0
+    LOG_FILE: "-"
+    STEAM_API_KEY: ${ETHERCS_STEAM_API_KEY:-}
+    ALLOW_MOCK_PAYMENTS: ${ETHERCS_MOCK_PAYMENTS:-0}
+  volumes:
+    - keys:/data
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:${ETHERCS_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/market')"]
+      interval: 5s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    depends_on:
+      web:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: ethercs
+      MYSQL_USER: ethercs
+      MYSQL_PASSWORD: dev-only
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uethercs", "-pdev-only"]
+      interval: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  db:
+  keys:

@@ -6,10 +6,17 @@ Order: 1, 2, 3, 6, 7, 8, 9, 10, 11. Steps 4, 5 and 12 wait for your go-ahead.
 | Step | State | Branch |
 |---|---|---|
 | 1. Close the holes | Done (one bullet held, question 1) | `step-1-close-holes` |
-| 2. Foundation | Next | – |
-| 3, 6, 7, 8, 9, 10, 11 | Not started | – |
+| 2. Foundation | Built; CI has not run (nothing is pushed) | `step-2-foundation` |
+| 3. Order state machine | Next | – |
+| 6, 7, 8, 9, 10, 11 | Not started | – |
 
 Nothing is pushed or merged. Each step's branch starts from the previous step's branch.
+
+## Extra requirements (added 31 December 2026)
+
+**Frontend, in Step 9:** redesign every page, not only the market. First write `DESIGN.md` with colors, type, spacing and shared components, then use it everywhere. Dark theme, item images as the focus, works on phone and desktop. Every page needs loading, empty and error states. Check each page in a real browser at phone and desktop widths, and save screenshots. Do not copy another site's design.
+
+**Final check, after Step 11:** production Docker setup, HTTPS settings, backups, error monitoring and `DEPLOY.md`. Test the full flow in a browser from login to completed order, with a fake Steam login that exists in test mode only. Then write `SHIP_CHECKLIST.md` listing what still blocks a real launch.
 
 ## Step 1: close the holes (31 December 2026)
 
@@ -42,11 +49,29 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 - A seller who records a wrong offer ID leaves the sale stuck in `TradeSent`. Step 3 adds the deadlines that fix this.
 - The rate limit and its counters live in one process. Step 2 brings Redis.
 
-## Next: Step 2
+## Step 2: foundation (31 December 2026)
 
-Package layout, one baseline migration, background worker, inventory paging and caching, catalogue import script, Docker Compose, tests in CI, separate settings.
+**Changed**
+- Code moved into `ethercs/`, one blueprint per area. `app.py` only starts it.
+- Settings per environment (`APP_ENV`). `BASE_URL` and `DEVELOPER_IDS` come from the environment.
+- One tracked baseline migration; `db.create_all()` removed. It reuses revision `8a7ca252a1ae`, and a read-only comparison showed your database matches the models, so it needs no action.
+- Inventory: every page is read, cached for 2 minutes, and all Steam calls pause after a rate limit.
+- `flask worker` checks sent trades on a timer. Redis holds the cache, rate limits and worker lock.
+- `flask catalog import` and `flask seed`. Docker Compose, ruff, GitHub Actions. `web3.js` removed.
 
-Approved on 31 December 2026: Step 2 may download Python packages from PyPI and Docker images.
+**Tests:** 37 passed, ruff clean. The baseline was applied, checked, downgraded and reapplied on a scratch MySQL. `docker compose up` served the market with four sample items. The old-code comparison for Step 1 no longer runs against the new layout; it was checked at `bcd285b`.
+
+**Not met yet:** "every push runs the tests" needs a push. The workflow is in `.github/workflows/ci.yml`.
+
+**Changes on your machine**
+- The old migration files, including 8 that were never in git, are in `..\old_migrations`.
+- `app_misc.py` is untouched but no longer runs, because it imports the old modules. `flask catalog import` replaces it. That new importer is in git.
+- `DEVELOPER_IDS` is empty unless you set it, so `/debug` is closed.
+- `redis`, `pytest` and `ruff` are installed in `venv`. Docker Desktop was started.
+
+**Worth knowing**
+- `python app.py` does not start the worker. If you run it, it calls Steam with sellers' saved API keys.
+- Without `REDIS_URL`, the cache and rate limits live in one process.
 
 ## Questions for you
 

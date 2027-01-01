@@ -1,9 +1,4 @@
-"""
-Shared setup. Everything runs on an in-memory SQLite database with throwaway keys.
-
-ETHERCS_CODE points the tests at another copy of the code, to show that the
-section 4 tests fail on the old version.
-"""
+"""Shared setup. Everything runs on an in-memory SQLite database with throwaway keys."""
 import logging
 import os
 import sys
@@ -14,16 +9,18 @@ from cryptography.fernet import Fernet
 # Set before importing the app: load_dotenv does not override these, so no real secret is used
 os.environ.update(
     DB_URI="sqlite://", SECRET_KEY="test", FERNET_KEY=Fernet.generate_key().decode(),
-    STEAM_API_KEY="test", ALLOW_MOCK_PAYMENTS="", BASE_URL="http://ethercs.com:3000",
+    STEAM_API_KEY="test", ALLOW_MOCK_PAYMENTS="", BASE_URL="http://ethercs.com:3000", APP_ENV="test",
+    REDIS_URL="", DEVELOPER_IDS="1", LOG_FILE="-",
     PRIVATE_KEY="0x" + "11" * 32, INFURA_URL="http://127.0.0.1:1", CONTRACT_ADDRESS="", CHAIN_ID="")
 logging.basicConfig(handlers=[logging.NullHandler()]) # keep test output out of logs/app.log
 
-CODE = os.environ.get("ETHERCS_CODE") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.abspath(CODE))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app as ethercs
-from app_encryption import encrypt
-from app_models import db, User, Asset, Listing, Transaction
+from ethercs import create_app  # noqa: E402
+from ethercs.crypto import encrypt  # noqa: E402
+from ethercs.models import Asset, Listing, Transaction, User, db  # noqa: E402
+
+app = create_app("test")
 
 SITE = "http://ethercs.com:3000"
 SELLER, BUYER, STRANGER = 1, 2, 3
@@ -45,11 +42,9 @@ class AppTestCase(unittest.TestCase):
     """Seller 1 has listing 1 (asset 555, $100). Buyer 2 and stranger 3 own nothing."""
 
     def setUp(self):
-        self.app = ethercs.app
+        self.app = app
         self.app.config["ALLOW_MOCK_PAYMENTS"] = True
-        if hasattr(ethercs, "protect_request"):
-            from app_security import reset_rate_limits
-            reset_rate_limits()
+        self.app.extensions["ethercs_cache"].clear() # rate limits and cached inventories
         self.context = self.app.app_context()
         self.context.push()
         db.drop_all()

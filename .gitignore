@@ -11,15 +11,6 @@ __pycache__/
 *.pyo
 *.pyd
 
-# Ignore Alembic migration cache
-migrations/__pycache__/
-migrations/env.py
-migrations/README
-migrations/script.py.mako
-
-#Ignore full migrations folder
-migrations/
-
 # Ignore editor config files
 .vscode/
 *.code-workspace

@@ -1,0 +1,11 @@
+[tool.ruff]
+line-length = 120
+exclude = ["venv", "migrations/versions", "app_misc.py", "pastfunctions", "notes"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests", "."]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]

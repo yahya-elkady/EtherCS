@@ -1,0 +1,55 @@
+"""
+Settings for each environment, chosen by APP_ENV: development (default), staging, production, test.
+
+Values come from environment variables, or from .env on a developer's machine.
+"""
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+ENVIRONMENTS = ("development", "staging", "production", "test")
+REQUIRED_WHEN_DEPLOYED = ("DB_URI", "SECRET_KEY", "FERNET_KEY", "REDIS_URL", "BASE_URL")
+
+
+def load(environment=None):
+    environment = environment or os.getenv("APP_ENV") or "development"
+    if environment not in ENVIRONMENTS:
+        raise ValueError(f"APP_ENV must be one of {', '.join(ENVIRONMENTS)}")
+
+    deployed = environment in ("staging", "production")
+    if deployed:
+        missing = [name for name in REQUIRED_WHEN_DEPLOYED if not os.getenv(name)]
+        if missing:
+            raise ValueError(f"Missing settings for {environment}: {', '.join(missing)}")
+
+    base_url = (os.getenv("BASE_URL") or "http://ethercs.com:3000").rstrip("/")
+    if deployed and not base_url.startswith("https://"):
+        raise ValueError(f"BASE_URL must use https in {environment}")
+
+    return {
+        "APP_ENV": environment,
+        "TESTING": False,
+        "BASE_URL": base_url,
+        "SECRET_KEY": os.getenv("SECRET_KEY"),
+        "FERNET_KEY": os.getenv("FERNET_KEY"),
+        "STEAM_API_KEY": os.getenv("STEAM_API_KEY"),
+        "SQLALCHEMY_DATABASE_URI": os.getenv("DB_URI"),
+        "SQLALCHEMY_TRACK_MODIFICATIONS": False,
+        "REDIS_URL": os.getenv("REDIS_URL"),
+
+        "SESSION_COOKIE_SAMESITE": "Lax",
+        "SESSION_COOKIE_HTTPONLY": True,
+        # A Secure cookie is never sent over http, so it follows the site's own scheme
+        "SESSION_COOKIE_SECURE": base_url.startswith("https://"),
+        "RATE_LIMIT_PER_MINUTE": 30,
+
+        # Lets "Buy" succeed with a simulated payment. Never in production.
+        "ALLOW_MOCK_PAYMENTS": environment != "production" and os.getenv("ALLOW_MOCK_PAYMENTS") == "1",
+        "DEVELOPER_IDS": {int(i) for i in os.getenv("DEVELOPER_IDS", "").split(",") if i.strip()},
+
+        "INVENTORY_CACHE_SECONDS": 120,
+        "WORKER_INTERVAL_SECONDS": 180,
+        "LOG_FILE": os.getenv("LOG_FILE") or ("-" if deployed else "logs/app.log"),
+    }
