@@ -128,7 +128,7 @@ class PaymentsAndTrades(AppTestCase):
         self.assertEqual(self.post(self.seller, "/api/accept-trade/1").status_code, 200)
         sent = {"transaction_id": "1", "trade_offer_id": "99", "status": "success"}
         offer = {"tradeofferid": "99", "is_our_offer": True, "accountid_other": 2,
-                 "items_to_give": [{"appid": 730, "assetid": "555"}], "trade_offer_state": 2}
+                 "items_to_give": [{"appid": 730, "assetid": "555"}], "trade_offer_state": 2, "tradeid": "5000"}
         with patch.object(offers, "fetch_trade_info", return_value={"response": {"offer": offer}}):
             self.assertEqual(self.post(self.seller, "/api/send-trade-response", json=sent).status_code, 200)
         self.assertEqual(self.row(Order).status, "OfferSent")

@@ -1,13 +1,17 @@
-"""Reads a seller's trade offer from Steam and judges what it means for the sale."""
+"""Reads a seller's trade offer and trade from Steam and judges what they mean for the sale."""
 import logging
 
-from ethercs.steam.client import fetch_trade_info
+from ethercs.steam.client import fetch_trade_info, fetch_trade_status
 
 STEAM_ID64_BASE = 76561197960265728
 
 # ETradeOfferState values
 ACTIVE, ACCEPTED, IN_ESCROW = 2, 3, 11
 DEAD_STATES = {4, 5, 6, 7, 8, 10}  # countered, expired, canceled, declined, invalid items
+
+# ETradeStatus values. 12 is a reversal under Steam's trade protection.
+COMPLETE = 3
+REVERSED_STATES = {5, 6, 7, 11, 12}
 
 
 def judge(offer, offer_id, buyer_steam_id, assetid):
@@ -39,9 +43,31 @@ def judge(offer, offer_id, buyer_steam_id, assetid):
 
 
 def read_offer(api_key, offer_id, buyer_steam_id, assetid):
-    """As judge(), or 'unknown' when Steam did not answer."""
+    """(verdict, trade id). The verdict is as judge(), or 'unknown' when Steam did not answer."""
     response = fetch_trade_info(api_key, str(offer_id))
     if response is None:
-        return "unknown"
+        return "unknown", None
     offer = (response.get("response") or {}).get("offer")
-    return judge(offer, offer_id, buyer_steam_id, assetid)
+    verdict = judge(offer, offer_id, buyer_steam_id, assetid)
+    trade_id = str(offer.get("tradeid") or "") if verdict == "accepted" else ""
+    return verdict, trade_id or None
+
+
+def read_trade(api_key, trade_id, buyer_steam_id, assetid):
+    """
+    (verdict, the item's new asset id). The verdict is 'complete', 'reversed', or 'unknown' when
+    Steam did not answer or says something that settles nothing.
+    """
+    response = fetch_trade_status(api_key, trade_id)
+    trades = ((response or {}).get("response") or {}).get("trades") or []
+    trade = next((t for t in trades if str(t.get("tradeid")) == str(trade_id)), None)
+    if not trade or str(trade.get("steamid_other")) != str(buyer_steam_id):
+        return "unknown", None
+    item = next((a for a in trade.get("assets_given") or [] if str(a.get("assetid")) == str(assetid)), None)
+    if not item:
+        return "unknown", None
+
+    new_assetid = str(item.get("new_assetid") or "") or None
+    if trade.get("status") in REVERSED_STATES:
+        return "reversed", new_assetid
+    return ("complete" if trade.get("status") == COMPLETE else "unknown"), new_assetid

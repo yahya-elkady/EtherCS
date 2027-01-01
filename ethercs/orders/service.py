@@ -13,13 +13,16 @@ from ethercs.escrow.payments import payments
 from ethercs.listings.queries import get_listing_by_id
 from ethercs.models import Listing, Order, db, naive_now
 from ethercs.orders import machine as m
-from ethercs.orders.offers import read_offer
+from ethercs.orders.offers import read_offer, read_trade
+from ethercs.steam.client import fetch_inventory
 
 PAYMENT_WINDOW = timedelta(minutes=15)
 DELIVERY_WINDOW = timedelta(hours=12)  # from payment
-PROTECTION_PERIOD = timedelta(days=8)  # Steam's 7 days plus a day of margin
+TRADE_PROTECTION = timedelta(days=7)  # Steam's reversal window: the buyer cannot move the item
+PROTECTION_PERIOD = timedelta(days=8)  # plus a day of margin before the seller is paid
 UNVERIFIABLE_GRACE = timedelta(days=3)  # how long Steam may stay silent before a person decides
 FREEZE_LIMIT = timedelta(days=30)
+PROBLEMS = {"not_received": "the item never arrived", "reverted": "the trade was reversed"}
 
 
 def get_order(order_id):
@@ -110,23 +113,95 @@ def record_offer(order_id, offer_id):
     return True
 
 
-def _ask_steam(order):
-    """What Steam says about the order's offer. 'unknown' if it cannot be asked."""
+def _seller_key(order):
     seller = get_user_by_user_id(order.seller_id)
-    if not seller.steam_api_key or not order.trade_offer_id:
-        return "unknown"
+    return decrypt(seller.steam_api_key) if seller.steam_api_key else None
+
+
+def _ask_steam(order):
+    """(what Steam says about the order's offer, trade id). 'unknown' if it cannot be asked."""
+    key = _seller_key(order)
+    if not key or not order.trade_offer_id:
+        return "unknown", None
     buyer = get_user_by_user_id(order.buyer_id)
     listing = get_listing_by_id(order.listing_id)
-    return read_offer(decrypt(seller.steam_api_key), order.trade_offer_id, buyer.steam_id, listing.assetid)
+    return read_offer(key, order.trade_offer_id, buyer.steam_id, listing.assetid)
+
+
+def _item_left_buyer(order, buyer_steam_id):
+    """
+    True when the item was seen in the buyer's inventory and is gone while Steam still protects it.
+    A private inventory, or an item never seen there, says nothing.
+    """
+    if not order.received_assetid or naive_now() - order.delivered_at >= TRADE_PROTECTION:
+        return False
+    inventory = fetch_inventory(str(buyer_steam_id))
+    if inventory is None:
+        return False
+    if any(str(a.get("assetid")) == str(order.received_assetid) for a in inventory["assets"]):
+        if not order.item_seen_at:
+            order.item_seen_at = naive_now()
+            db.session.commit()
+        return False
+    return order.item_seen_at is not None
+
+
+def _check_delivered(order_id, sweep):
+    """
+    'confirmed' if the offer and the trade both still stand, 'reversed' (and refunded),
+    'mismatch', 'missing' (and frozen), or 'unknown'.
+    """
+    order = get_order(order_id)
+    verdict, trade_id = _ask_steam(order)
+    key = _seller_key(order)
+    buyer_steam_id = get_user_by_user_id(order.buyer_id).steam_id
+
+    trade_id = order.trade_id or trade_id
+    trade, new_assetid = "unknown", None
+    if key and trade_id:
+        listing = get_listing_by_id(order.listing_id)
+        trade, new_assetid = read_trade(key, trade_id, buyer_steam_id, listing.assetid)
+        order.trade_id = trade_id
+        if new_assetid:
+            order.received_assetid = int(new_assetid)
+        db.session.commit()
+
+    if trade == "reversed" or verdict == "dead":
+        seller_id, buyer_id = order.seller_id, order.buyer_id
+        _settle(order_id, m.IN_PROTECTION, "refund", "Trade reversed")
+        if sweep:
+            _check_other_trades(order_id, seller_id, buyer_id)
+        return "reversed"
+
+    if _item_left_buyer(get_order(order_id), buyer_steam_id):
+        freeze(order_id, "The item is no longer in the buyer's inventory", "system")
+        return "missing"
+
+    if verdict == "mismatch":
+        return "mismatch"
+    return "confirmed" if verdict == "accepted" and trade == "complete" else "unknown"
+
+
+def _check_other_trades(order_id, seller_id, buyer_id):
+    """A reversal undoes all of an account's protected trades, so look at the others now."""
+    others = (db.session
+              .query(Order.id)
+              .filter(Order.status == m.IN_PROTECTION, Order.id != order_id,
+                      Order.seller_id.in_((seller_id, buyer_id)) | Order.buyer_id.in_((seller_id, buyer_id)))
+              .all())
+    for other in others:
+        _check_delivered(other.id, sweep=False)
 
 
 def check_steam(order_id):
     """Applies what Steam says to the order. Returns the verdict, or None if there is nothing to ask."""
     order = get_order(order_id)
-    if order.status not in (m.SELLER_ACCEPTED, m.OFFER_SENT, m.IN_PROTECTION) or not order.trade_offer_id:
+    if order.status == m.IN_PROTECTION:
+        return _check_delivered(order_id, sweep=True)
+    if order.status not in (m.SELLER_ACCEPTED, m.OFFER_SENT) or not order.trade_offer_id:
         return None
     status, offer_id = order.status, order.trade_offer_id
-    verdict = _ask_steam(order)
+    verdict, trade_id = _ask_steam(order)
 
     if status == m.SELLER_ACCEPTED:
         if verdict == "mismatch":
@@ -140,14 +215,26 @@ def check_steam(order_id):
 
     if status == m.OFFER_SENT:
         if verdict == "accepted" and m.transition(order_id, status, m.IN_PROTECTION, "steam",
-                                                  delivered_at=naive_now()):
+                                                  delivered_at=naive_now(), trade_id=trade_id):
             db.session.commit()
+            _check_delivered(order_id, sweep=True)  # the offer may already have been reversed
         elif verdict == "dead":
             _settle(order_id, status, "refund", "Trade offer declined, cancelled or expired")
-    elif status == m.IN_PROTECTION and verdict == "dead":
-        _settle(order_id, status, "refund", "Trade reversed")
 
     return verdict
+
+
+def report_problem(order_id, reason):
+    """
+    The buyer disagrees that the item arrived and stayed. That never moves money by itself:
+    Steam is asked again, and if it still says delivered, a person decides.
+    """
+    if check_steam(order_id) == "reversed":
+        return True
+    order = get_order(order_id)
+    if order.status == m.FROZEN:
+        return True
+    return order.status == m.IN_PROTECTION and freeze(order_id, f"Buyer reports: {PROBLEMS[reason]}", "system")
 
 
 def freeze(order_id, reason, actor="arbiter"):
@@ -202,10 +289,12 @@ def advance(order_id, at=None):
     elif order.status == m.IN_PROTECTION:
         verdict = check_steam(order_id)  # refunds a reversal at once
         order = get_order(order_id)
-        overdue = at - order.delivered_at - PROTECTION_PERIOD
-        if order.status != m.IN_PROTECTION or overdue < timedelta(0):
+        if order.status != m.IN_PROTECTION:
             return
-        if verdict == "accepted":
+        overdue = at - order.delivered_at - PROTECTION_PERIOD
+        if overdue < timedelta(0):
+            return
+        if verdict == "confirmed":
             _settle(order_id, m.IN_PROTECTION, "release", "Protection period passed")
         elif verdict == "mismatch" or overdue >= UNVERIFIABLE_GRACE:
             freeze(order_id, "Delivery could not be confirmed again", "system")

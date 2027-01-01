@@ -130,6 +130,21 @@ def send_trade_response():
     return jsonify(success=True), 200
 
 
+@bp.route("/api/report-problem/<int:order_id>", methods=['POST'])
+@authorization_required
+def report_problem(order_id):
+    order = service.get_order(order_id)
+    if not order or order.buyer_id != session.get("user_id"):
+        return jsonify(success=False, message="Unauthorized"), 403
+
+    reason = (request.get_json(silent=True) or {}).get("reason")
+    if reason not in service.PROBLEMS:
+        return jsonify(success=False, message="Unknown reason"), 400
+    if not service.report_problem(order_id, reason):
+        return jsonify(success=False, message="This order is not in the protection period"), 409
+    return jsonify(success=True), 200
+
+
 @bp.route("/api/me/get-pending-trades", methods=['GET'], strict_slashes=False)
 @authorization_required
 def get_pending_trades():

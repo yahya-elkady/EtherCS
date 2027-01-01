@@ -16,10 +16,14 @@
             <a href="https://steamcommunity.com/tradeoffer/{{ purchase.trade_offer_id }}/" target="_blank">
                 <button>Trade Offer</button>
             </a>
+        {% elif purchase.status == "InProtection" %}
+            <button class="report-problem-btn" data-id="{{ purchase.order_id }}" data-reason="not_received">I did not receive it</button>
+            <button class="report-problem-btn" data-id="{{ purchase.order_id }}" data-reason="reverted">The trade was reversed</button>
         {% endif %}
 
     {% endfor %}
     {% else %}
     <p>You haven't purchased anything, go to <a href="/market">market</a>.</p>
     {% endif %}
+    <script src="{{ url_for('static', filename='js/my-purchases.js') }}"></script>
 {% endblock %}
