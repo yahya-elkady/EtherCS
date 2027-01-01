@@ -196,6 +196,16 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 
 **Tests:** 114 passed. The production stack ran locally over HTTPS: health 200, http redirected, signed-out same-site POST 401, cross-site POST 403; a backup was made and restored; then the test containers and volumes were removed. The browser test took one sale from sign-in to complete (screenshots `docs/screenshots/flow-*.jpg`). Nothing was deployed.
 
+## Step 4: escrow contract (31 December 2026), branch `step-4-contract`
+
+**Changed:** `contracts/` with `EtherCSEscrow.sol` as the plan describes it (Foundry, OpenZeppelin 5.7.0, forge-std 1.9.7, fetched at fixed commits by `install.sh`; Docker image `ghcr.io/foundry-rs/foundry:stable`, solc 0.8.30). An Amoy deploy script, a CI job, and notes for an auditor in `contracts/README.md`.
+
+**Tests:** 23 passed (unit, fuzz and two invariants), 97% of the contract's lines. USDC is a stand-in.
+
+**Not met:** "verified source is live on the Amoy testnet". I have not deployed anything.
+
+**Needs you:** a funded Amoy key, a guardian multisig, a verifier address and a fee address; then the command in `contracts/README.md`.
+
 ## Questions for you
 
 1. **Steam API key setting.** Step 1 says to delete it because nothing used it. The server now uses it to verify offers, so I kept it. My suggestion: delete it in Step 6, when the extension-based check replaces it. Is that all right, or should it go now (sales then cannot settle until Step 6)?

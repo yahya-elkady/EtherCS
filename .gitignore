@@ -42,3 +42,9 @@ notes/
 
 # Database backups
 backups
+
+# Contract libraries and build output
+contracts/lib/
+contracts/out/
+contracts/cache/
+contracts/broadcast/
