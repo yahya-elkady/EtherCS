@@ -12,6 +12,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 migrate = Migrate()
 
 
+def _include_in_migrations(item, name, type_, reflected, compare_to):
+    # Orders replaced `transactions`; the old table is kept, not dropped
+    return not (type_ == "table" and name == "transactions")
+
+
 def _set_up_logging(target):
     """Does nothing if logging is already configured."""
     options = {"level": logging.INFO, "format": "%(asctime)s - %(levelname)s - %(message)s"}
@@ -36,7 +41,8 @@ def create_app(environment=None, overrides=None):
     _set_up_logging(app.config["LOG_FILE"])
 
     db.init_app(app)
-    migrate.init_app(app, db, directory=os.path.join(ROOT, "migrations"))
+    migrate.init_app(app, db, directory=os.path.join(ROOT, "migrations"),
+                     include_object=_include_in_migrations)
     cache.init_app(app)
 
     app.before_request(protect_request)

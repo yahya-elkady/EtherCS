@@ -25,7 +25,13 @@ async function reloadOnCompletion(url, method = "POST", body = null) {
       "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content
     },
     ...(body && { body: JSON.stringify(body) })
-  }).then(() => window.location.reload());
+  }).then(async (res) => {
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      alert(data.message || "Something went wrong.");
+    }
+    window.location.reload();
+  });
 }
 
 /* 

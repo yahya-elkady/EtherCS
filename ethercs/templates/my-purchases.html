@@ -8,10 +8,10 @@
         <img src="{{ purchase.icon_url }}" alt="{{ purchase.market_name }}" width="120" height="90">
 
         <p>{{ purchase.market_name }}  |  ${{ purchase.amount }}</p>
-        <p>Seller: {{ purchase.seller_name }}</p>
-        <p>Status: {{ purchase.status }}</p>
+        <p>Seller: {{ purchase.other_name }}</p>
+        <p>Status: {{ purchase.status_label }}</p>
 
-        {% if purchase.status == "TradeSent" %}
+        {% if purchase.status == "OfferSent" %}
             <p>Offer has been sent, please accept the offer.</p>
             <a href="https://steamcommunity.com/tradeoffer/{{ purchase.trade_offer_id }}/" target="_blank">
                 <button>Trade Offer</button>
