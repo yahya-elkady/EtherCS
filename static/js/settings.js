@@ -5,6 +5,7 @@ document.getElementById("save-api-key").addEventListener("click", async () => {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
+            "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content,
         },
         body: JSON.stringify({
             setting: "steam_api_key",
@@ -23,6 +24,7 @@ document.getElementById("save-trade-link").addEventListener("click", async () =>
         method: "POST",
         headers: {
             "Content-Type": "application/json",
+            "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content,
         },
         body: JSON.stringify({
             setting: "trade_link",
@@ -45,6 +47,7 @@ document.getElementById("connect-wallet-button").addEventListener("click", async
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
+                    "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content,
                 },
                 body: JSON.stringify({
                     setting: "wallet_address",

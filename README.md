@@ -25,7 +25,11 @@ Escrow is not part of checkout yet.
 - **MetaMask:** the Settings page connects a wallet and saves its address.
 
 **Not connected yet**
-- Checkout uses a mock payment that always succeeds. The server does not verify any payment and records a placeholder transaction hash.
+- The server cannot verify payments yet, so purchases are refused unless `ALLOW_MOCK_PAYMENTS=1` is set. Mock purchases record a placeholder transaction hash.
+
+## Trade verification
+
+A sale is settled only after the server reads the trade offer from Steam with the seller's Web API key (saved in Settings).
 
 ## Setup
 
@@ -43,6 +47,8 @@ You need Python 3.12+ and a MySQL database.
    - `FERNET_KEY` (a Fernet encryption key)
    - `STEAM_API_KEY`
    - `PRIVATE_KEY` and `INFURA_URL` (only for `app_web3.py`)
+   - `BASE_URL` (optional, defaults to `http://ethercs.com:3000`)
+   - `ALLOW_MOCK_PAYMENTS=1` (optional, local testing only: lets Buy succeed without a payment)
 
 3. Create the log folder.
 

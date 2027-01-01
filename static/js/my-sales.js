@@ -20,7 +20,10 @@ function checkExtensionInstalled(callback) {
 async function reloadOnCompletion(url, method = "POST", body = null) {
   await fetch(url, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content
+    },
     ...(body && { body: JSON.stringify(body) })
   }).then(() => window.location.reload());
 }

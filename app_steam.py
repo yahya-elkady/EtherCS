@@ -8,8 +8,8 @@ def validate_trade_url(trade_url, steam_id):
     Verify the trade URL belongs to the user's SteamID64.
     Returns (is_valid, token)
     """
-    pattern = r"https://steamcommunity\.com/tradeoffer/new/\?partner=(\d+)&token=([a-zA-Z0-9]+)"
-    match = re.match(pattern, trade_url)
+    pattern = r"https://steamcommunity\.com/tradeoffer/new/\?partner=(\d+)&token=([a-zA-Z0-9_-]+)"
+    match = re.fullmatch(pattern, trade_url)
     
     if not match:
         return False, None
@@ -30,6 +30,12 @@ def parse_trade_link(trade_link):
     token = params.get('token', [None])[0]
 
     return partner, token
+
+def steam_link(description):
+    """The item's inspect link, only if it opens Steam."""
+    actions = description.get("actions")
+    link = actions[0].get("link") if actions else None
+    return link if link and link.startswith("steam://") else None
 
 def parse_and_sort_inventory(raw_inventory):
     if not raw_inventory:
@@ -58,7 +64,7 @@ def parse_and_sort_inventory(raw_inventory):
             'name': description.get('name'),
             'market_name': description.get('market_hash_name'),
             'tradable': description.get('tradable'),
-            'inspect_link': description.get("actions", [])[0].get("link") if description.get("actions") else None,
+            'inspect_link': steam_link(description),
             'icon_url': f"https://community.cloudflare.steamstatic.com/economy/image/{description.get('icon_url')}",
             
             'assetid': asset['assetid']

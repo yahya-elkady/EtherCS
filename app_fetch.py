@@ -27,7 +27,7 @@ def fetch_steam_info(steam_id):
         
         except requests.exceptions.RequestException as e:
             attempts += 1
-            logging.error(f"Steam API request failed: {e}, Attempt {attempts}")
+            logging.error(f"Steam API request failed: {type(e).__name__}, Attempt {attempts}")
 
     return None
 
@@ -48,17 +48,17 @@ def fetch_inventory(steam_id):
         
         except requests.exceptions.RequestException as e:
             attempts += 1
-            logging.error(f"Steam API request failed: {e}, Attempt {attempts}")
+            logging.error(f"Steam API request failed: {type(e).__name__}, Attempt {attempts}")
     
     return None
 
 ### STEAM TRADE RELATED ###
 
-def fetch_trade_info(access_token, tradeofferid):
+def fetch_trade_info(api_key, tradeofferid):
       
     url = "https://api.steampowered.com/IEconService/GetTradeOffer/v1/"
     parameters = {
-        "access_token": access_token,
+        "key": api_key,
         "tradeofferid": tradeofferid
     }
 
@@ -74,7 +74,7 @@ def fetch_trade_info(access_token, tradeofferid):
         
         except requests.exceptions.RequestException as e:
             attempts += 1
-            logging.error(f"Steam API request failed: {e}, Attempt {attempts}")
+            logging.error(f"Steam API request failed: {type(e).__name__}, Attempt {attempts}")
 
     return None
 
@@ -98,7 +98,7 @@ def fetch_sent_trades(access_token):
         
         except requests.exceptions.RequestException as e:
             attempts += 1
-            logging.error(f"Steam API request failed: {e}, Attempt {attempts}")
+            logging.error(f"Steam API request failed: {type(e).__name__}, Attempt {attempts}")
 
     return None
     

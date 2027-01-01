@@ -6,6 +6,9 @@ import datetime
 
 db = SQLAlchemy()
 
+def utcnow():
+    return datetime.datetime.now(datetime.UTC)
+
 class User(db.Model):
     __tablename__ = "users"
     
@@ -20,8 +23,8 @@ class User(db.Model):
     steam_api_key = db.Column(db.LargeBinary, nullable=True) # Encrypted
     wallet_address = db.Column(db.Text, nullable=True)
 
-    created_at = db.Column(db.DateTime, default=datetime.datetime.now(datetime.UTC), nullable=False)
-    last_login = db.Column(db.DateTime, default=datetime.datetime.now(datetime.UTC), onupdate=datetime.datetime.now(datetime.UTC), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    last_login = db.Column(db.DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 class Listing(db.Model):
     __tablename__ = "listings"
@@ -40,7 +43,7 @@ class Listing(db.Model):
         'Active', 'Inactive', 'Locked',
         'Sold', 'Removed', name='status'),
         default='Active', nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.datetime.now(datetime.UTC), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
     asset = db.relationship('Asset', backref='listings')
 
@@ -103,7 +106,7 @@ class Transaction(db.Model):
     ), default='PendingAcceptance', nullable=False)
     trade_offer_id = db.Column(BIGINT(unsigned=True), unique=True, index=True, nullable=True)
     
-    created_at = db.Column(db.DateTime, default=datetime.datetime.now(datetime.UTC), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
 class Notification(db.Model):
     __tablename__ = "notifications"
@@ -114,4 +117,22 @@ class Notification(db.Model):
     message = db.Column(db.Text, nullable=False)
     is_read = db.Column(db.Boolean, default=False, nullable=False)
 
-    created_at = db.Column(db.DateTime, default=datetime.datetime.now(datetime.UTC), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+class UsedNonce(db.Model):
+    """Steam login responses that have already been used."""
+    __tablename__ = "used_nonces"
+
+    digest = db.Column(db.String(64), primary_key=True)
+    used_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+class SimulatedPayment(db.Model):
+    """Stands in for the escrow contract until it exists."""
+    __tablename__ = "simulated_payments"
+
+    reference = db.Column(db.String(40), primary_key=True)
+    buyer_id = db.Column(db.Integer, nullable=False)
+    seller_id = db.Column(db.Integer, nullable=False)
+    amount = db.Column(db.Numeric(10, 2), nullable=False)
+    state = db.Column(db.String(16), default="started", nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)

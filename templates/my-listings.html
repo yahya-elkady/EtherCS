@@ -11,15 +11,15 @@
         <p>{{ listing.market_name }}  |  ${{ listing.price }}</p>
 
         <form action="{{ url_for('my_listings_edit') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="listing_id" value="{{ listing.id }}">
-            <input type="hidden" name="seller_id" value="{{ listing.seller_id }}">
-            <input type="number" name="new_price" step="0.01" min="0" max="99999999.99" required>
+            <input type="number" name="new_price" step="0.01" min="0.01" max="99999999.99" required>
             <button type="submit">Edit Price</button>
         </form>
 
         <form action="{{ url_for('my_listings_delete') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="listing_id" value="{{ listing.id }}">
-            <input type="hidden" name="seller_id" value="{{ listing.seller_id }}">
             <button type="submit">Delete Listing</button>
         </form>
     {% endfor %}

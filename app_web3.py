@@ -190,7 +190,7 @@ def mark_success(tx_id):
     })
 
     signed_txn = w3.eth.account.sign_transaction(txn, private_key=PRIVATE_KEY)
-    tx_hash = w3.eth.send_raw_transaction(signed_txn.rawTransaction)
+    tx_hash = w3.eth.send_raw_transaction(signed_txn.raw_transaction)
     return w3.to_hex(tx_hash)
 
 def mark_failed(tx_id):
@@ -205,7 +205,7 @@ def mark_failed(tx_id):
     })
 
     signed_txn = w3.eth.account.sign_transaction(txn, private_key=PRIVATE_KEY)
-    tx_hash = w3.eth.send_raw_transaction(signed_txn.rawTransaction)
+    tx_hash = w3.eth.send_raw_transaction(signed_txn.raw_transaction)
     return w3.to_hex(tx_hash)
 
 def withdraw_fees(to_address):
@@ -220,7 +220,7 @@ def withdraw_fees(to_address):
     })
 
     signed_txn = w3.eth.account.sign_transaction(txn, private_key=PRIVATE_KEY)
-    tx_hash = w3.eth.send_raw_transaction(signed_txn.rawTransaction)
+    tx_hash = w3.eth.send_raw_transaction(signed_txn.raw_transaction)
     return w3.to_hex(tx_hash)
 
 is_connected_to_blockchain()

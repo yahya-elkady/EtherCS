@@ -13,7 +13,7 @@
         <img src="{{ listing.icon_url }}" width="64">
         Price: ${{ listing.price }} <br>
 
-        {% if listing.inspect_link %}
+        {% if listing.inspect_link and listing.inspect_link.startswith('steam://') %}
         <a href="{{ listing.inspect_link }}">Inspect</a>
         {% endif %}
 

@@ -1,8 +1,10 @@
 from app_models import db, User, Asset, Listing, Transaction, Notification
 from app_encryption import decrypt
 from app_steam import parse_trade_link
+from app_payments import payments
 
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from datetime import timedelta
 import datetime
@@ -76,31 +78,27 @@ def insert_listing(seller_id, asset_id, assetid, price, icon_url, inspect_link):
     logging.info(f"New listing added by UserID: {seller_id}")
     return True
 
-def delete_listing(listing_id):
-    listing = (Listing
-                    .query
-                    .filter_by(id=listing_id).first())
-    if listing:
-        db.session.delete(listing)
-        db.session.commit()
-        logging.info(f"Deleted ListingID: {listing_id}")
-        return True
-    return False
-    
-def update_listing_price(listing_id, new_price):
-    listing = (Listing
+def _update_active_listing(listing_id, seller_id, values):
+    """Changes a listing only if it belongs to the seller and is still Active."""
+    changed = (Listing
                .query
-               .filter_by(id=listing_id)
-               .first())
-    
-    if not listing:
-        return None
-    
-    old_price = listing.price
-    listing.price = float(new_price)
+               .filter_by(id=listing_id, seller_id=seller_id, status='Active')
+               .update(values))
     db.session.commit()
-    logging.info(f"ListingID: {listing_id} - Price changed from ${old_price} to ${new_price}")
-    return True
+    return changed == 1
+
+def remove_listing(listing_id, seller_id):
+    # Marked as Removed, not deleted, because transactions may reference it
+    removed = _update_active_listing(listing_id, seller_id, {'status': 'Removed'})
+    if removed:
+        logging.info(f"Removed ListingID: {listing_id}")
+    return removed
+
+def update_listing_price(listing_id, seller_id, new_price):
+    updated = _update_active_listing(listing_id, seller_id, {'price': new_price})
+    if updated:
+        logging.info(f"ListingID: {listing_id} - Price changed to ${new_price}")
+    return updated
 
 def is_listing(assetid, seller_id):
     listing = (Listing
@@ -144,19 +142,6 @@ def build_listings_by_seller(seller_id):
             for listing in listings
         ]
     return None
-
-def edit_listing_status(listing_id, new_status):
-    if new_status not in ['Active', 'Inactive', 'Locked', 'Sold', 'Removed']:
-        return False
-    
-    if not listing_id:
-        return False
-    
-    listing = get_listing_by_id(listing_id)
-    old_status = listing.status
-    listing.status = new_status
-    logging.info(f"ListingID: {listing_id} - Status changed from {old_status} to {new_status}")
-    return True
 
 # === MARKET RELATED ===
 def build_marketplace_data():
@@ -211,55 +196,85 @@ def get_asset_data_by_id(asset_id):
     return asset
 
 # === TRANSACTION RELATED ===
-def create_transaction(buyer_id, seller_id, listing_id, amount, transaction_hash):
-    new_transaction = Transaction(
+def purchase_listing(listing_id, buyer_id):
+    """
+    Locks an Active listing, takes the payment and records the transaction in one commit.
+    Returns 'ok', 'unavailable' or 'unpaid'.
+    """
+    # The conditional update lets only one of two simultaneous buyers succeed
+    locked = (Listing
+              .query
+              .filter(Listing.id == listing_id,
+                      Listing.status == 'Active',
+                      Listing.seller_id != buyer_id)
+              .update({'status': 'Locked'}))
+    if locked != 1:
+        db.session.rollback()
+        return "unavailable"
+
+    listing = get_listing_by_id(listing_id)
+    reference = payments.start(buyer_id, listing.seller_id, listing.price)
+    if not payments.confirm(reference):
+        db.session.rollback()
+        return "unpaid"
+
+    db.session.add(Transaction(
         buyer_id=buyer_id,
-        seller_id=seller_id,
+        seller_id=listing.seller_id,
         listing_id=listing_id,
-        amount=amount,
-        transaction_hash=transaction_hash,
-    )
-    logging.info(f"New transaction initiated between BuyerID: {buyer_id} & SellerID: {seller_id}")
-    db.session.add(new_transaction)
+        amount=listing.price,
+        transaction_hash=reference,
+    ))
     db.session.commit()
-    return True
+    logging.info(f"New transaction initiated between BuyerID: {buyer_id} & SellerID: {listing.seller_id}")
+    return "ok"
 
-def edit_transaction_status(transaction_id, new_status):
-    valid_statuses = [
-        'PendingAcceptance',
-        'AwaitingSellerAction',
-        'TradeSent',
-        'Success',
-        'Failed'
-    ]
+def get_transaction_by_id(transaction_id):
+    return (Transaction
+            .query
+            .filter_by(id=transaction_id)
+            .first())
 
-    if new_status not in valid_statuses:
-        return False
-    
-    transaction = (Transaction
+def advance_transaction(transaction_id, from_status, to_status, **values):
+    """Moves a transaction to the next status only from the expected one."""
+    try:
+        changed = (Transaction
                    .query
-                   .filter_by(id=transaction_id)
-                   .first())
-    
-    old_status = transaction.status
-    transaction.status = new_status # Set new status
+                   .filter_by(id=transaction_id, status=from_status)
+                   .update({'status': to_status, **values}))
+        db.session.commit()
+    except IntegrityError: # trade_offer_id already used by another transaction
+        db.session.rollback()
+        return False
 
+    if changed == 1:
+        logging.info(f"TransactionID: {transaction_id} - Status changed from {from_status} to {to_status}")
+    return changed == 1
+
+def settle_transaction(transaction_id, outcome):
+    """Closes a sent trade as 'Success' or 'Failed' and updates its listing."""
+    changed = (Transaction
+               .query
+               .filter_by(id=transaction_id, status='TradeSent')
+               .update({'status': outcome}))
+    if changed != 1:
+        db.session.rollback()
+        return False
+
+    transaction = get_transaction_by_id(transaction_id)
+    move = payments.release if outcome == 'Success' else payments.refund
+    if not move(transaction.transaction_hash):
+        # Sales made before payments were recorded have nothing to move
+        logging.warning(f"TransactionID: {transaction_id} - No held payment to settle")
+
+    listing_status = 'Sold' if outcome == 'Success' else 'Active'
+    (Listing
+     .query
+     .filter_by(id=transaction.listing_id)
+     .update({'status': listing_status}))
     db.session.commit()
-    logging.info(f"TransactionID: {transaction_id} - Status changed from {old_status} to {new_status}")
+    logging.info(f"TransactionID: {transaction_id} - Settled as {outcome}")
     return True
-
-def get_buyer_and_seller(transaction_id):
-    transaction = (Transaction
-                   .query
-                   .get_or_404(transaction_id))
-    
-    if not transaction_id:
-        return False
-    
-    return {
-        "buyer_id": transaction.buyer_id,
-        "seller_id": transaction.seller_id
-    }
 
 def get_sales_by_user_id(user_id):
     sales = (
@@ -338,14 +353,6 @@ def get_purchases_by_user_id(user_id):
         for t in purchases
     ]
 
-def insert_trade_offer_id(transaction_id, new_trade_offer_id):
-    transaction = (Transaction
-                   .query
-                   .get_or_404(transaction_id))
-    
-    transaction.trade_offer_id = new_trade_offer_id
-    db.session.commit()
-
 def get_pending_trades_by_user(user_id):
     trades = (
         Transaction.query
@@ -355,19 +362,11 @@ def get_pending_trades_by_user(user_id):
     )
     return [{'offer_id': trade.trade_offer_id} for trade in trades]
 
-def get_transaction_id_by_offer_id(offer_id):
-    transaction = (Transaction.query
-                   .filter_by(trade_offer_id=offer_id)
-                   .first())
-    if transaction:
-        return transaction.id
-    return None
-
-def get_listing_id_by_transaction_id(transaction_id):
+def get_sent_transaction(offer_id, seller_id):
     return (Transaction
             .query
-            .get_or_404(transaction_id)
-            .listing_id)
+            .filter_by(trade_offer_id=offer_id, seller_id=seller_id, status='TradeSent')
+            .first())
 
 # === USER NOTIFICATIONS ===
 def create_notification(user_id, message):
@@ -414,6 +413,9 @@ def build_trade_payload(transaction_id):
         .first()
     )
     
+    if not payload or not payload.trade_link:
+        return None
+
     partner_id, trade_token = parse_trade_link(decrypt(payload.trade_link))
 
     return {
@@ -433,7 +435,7 @@ def update_user_settings(user_id, setting, value):
     if not user:
         return False
 
-    if setting not in {"trade_link", "steam_api_key", "wallet_address", "trade_access_token"}:
+    if setting not in {"trade_link", "steam_api_key", "wallet_address"}:
         return False
     
     setattr(user, setting, value)
