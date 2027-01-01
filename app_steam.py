@@ -8,8 +8,8 @@ def validate_trade_url(trade_url, steam_id):
     Verify the trade URL belongs to the user's SteamID64.
     Returns (is_valid, token)
     """
-    pattern = r"https://steamcommunity\.com/tradeoffer/new/\?partner=(\d+)&token=([a-zA-Z0-9]+)"
-    match = re.match(pattern, trade_url)
+    pattern = r"https://steamcommunity\.com/tradeoffer/new/\?partner=(\d+)&token=([a-zA-Z0-9_-]+)"
+    match = re.fullmatch(pattern, trade_url)
     
     if not match:
         return False, None

@@ -8,6 +8,13 @@ class Config():
     SQLALCHEMY_DATABASE_URI = os.getenv("DB_URI")
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
+    # === Session ===
+    SESSION_COOKIE_SAMESITE = "Lax"
+
+    # === Development ===
+    # Lets "Buy" succeed without a real payment. Leave unset anywhere others can reach.
+    ALLOW_MOCK_PAYMENTS = os.getenv("ALLOW_MOCK_PAYMENTS") == "1"
+
     # === Steam Secrets ===
     STEAM_API_KEY = os.getenv("STEAM_API_KEY")
 

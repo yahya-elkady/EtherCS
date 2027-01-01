@@ -42,7 +42,7 @@ async function finalizePurchase(listingId) {
             alert("Purchase successful!");
             location.reload();
         } else {
-            alert("Purchase failed: " + data.message);
+            alert("Purchase failed: " + (data.message || data.reason));
         }
     });
 }

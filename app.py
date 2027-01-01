@@ -1,22 +1,25 @@
 from flask import Flask, redirect, url_for, session, request, jsonify, render_template
 from flask_migrate import Migrate
 
-from app_fetch import fetch_steam_info, fetch_inventory
+from app_fetch import fetch_steam_info, fetch_inventory, fetch_trade_info
 from app_config import Config
 from app_encryption import encrypt, decrypt
-from app_steam import parse_and_sort_inventory
+from app_steam import parse_and_sort_inventory, validate_trade_url
+from app_offers import offer_outcome
 from app_models import db
 from app_db import (
-    is_user, update_last_login, create_user, get_user_by_user_id, get_user_by_steam_id, 
-    insert_listing, build_listings_by_seller, update_listing_price, delete_listing,
+    is_user, update_last_login, create_user, get_user_by_user_id, get_user_by_steam_id,
+    insert_listing, build_listings_by_seller, update_listing_price, remove_listing,
     get_asset_data_by_name, get_asset_data_by_id, get_listings_by_asset, build_marketplace_data,
-    update_user_settings, get_listing_by_id, edit_listing_status, create_transaction, edit_transaction_status,
-    get_sales_by_user_id, get_purchases_by_user_id, get_buyer_and_seller, build_trade_payload,
-    insert_trade_offer_id, get_pending_trades_by_user, get_transaction_id_by_offer_id,
-    get_listing_id_by_transaction_id, is_listing
+    update_user_settings, get_listing_by_id, purchase_listing,
+    get_sales_by_user_id, get_purchases_by_user_id, get_transaction_by_id, build_trade_payload,
+    advance_transaction, get_pending_trades_by_user, get_sent_transaction, settle_transaction,
+    is_listing
 )
 
+from decimal import Decimal, InvalidOperation
 from functools import wraps
+import re
 import requests
 import logging
 
@@ -31,6 +34,9 @@ logging.basicConfig(
 STEAM_OPENID_URL = "https://steamcommunity.com/openid/login"
 BASE_URL = "http://ethercs.com:3000"
 DEVELOPER_IDS = {1, 2}
+EXTENSION_ORIGIN = "chrome-extension://knfiljkpnoalgndfebfmninnafckckbf"
+CLAIMED_ID_PATTERN = re.compile(r"https://steamcommunity\.com/openid/id/(\d{17})")
+MAX_PRICE = Decimal("99999999.99")
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -39,6 +45,39 @@ db.init_app(app) # Initialize DB
 migrate = Migrate(app, db) # Initialize Flask-Migrates
 with app.app_context():
     db.create_all()
+
+@app.before_request
+def block_cross_site_writes():
+    """State-changing requests must come from this site, or from the extension (API only)."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+
+    origin = request.headers.get("Origin")
+    if origin == f"{request.scheme}://{request.host}":
+        return None
+    if origin == EXTENSION_ORIGIN and request.path.startswith("/api/"):
+        return None
+
+    logging.warning("Blocked cross-site %s to %s", request.method, request.path)
+    return jsonify(success=False, reason="Cross-site request blocked"), 403
+
+def parse_price(raw):
+    try:
+        price = Decimal(raw)
+    except (InvalidOperation, TypeError):
+        return None
+    if not price.is_finite() or not Decimal("0.01") <= price <= MAX_PRICE:
+        return None
+    if price != price.quantize(Decimal("0.01")):
+        return None
+    return price
+
+def owned_transaction(transaction_id):
+    """The transaction, if the logged-in user is its seller."""
+    transaction = get_transaction_by_id(transaction_id)
+    if transaction and transaction.seller_id == session.get("user_id"):
+        return transaction
+    return None
 
 def login_required(f):
     @wraps(f)
@@ -83,35 +122,30 @@ def inventory():
 @app.route("/inventory/list", methods=['POST'])
 @login_required
 def list_item():
+    seller_id = session.get("user_id")
+    assetid = request.form.get('assetid', '')
+    price = parse_price(request.form.get('price'))
+    if price is None:
+        return "Invalid price", 400
 
-    # VALIDATION REQUIRED HERE
-    # VALIDATION REQUIRED HERE
-    # VALIDATION REQUIRED HERE
+    # Item details come from Steam, never from the form
+    inventory = parse_and_sort_inventory(fetch_inventory(session.get('steam_id')))
+    if not inventory:
+        return "Could not load your Steam inventory, try again", 502
 
-    seller_id = session.get("user_id") # get user id (seller_id) on platform
-    assetid = int(request.form['assetid'])
+    item = next((i for i in inventory if i['assetid'] == assetid), None)
+    if not item or item['tradable'] != 1:
+        return "Item is not a tradable item in your inventory", 400
 
-    if is_listing(assetid, seller_id):
-        return "Item already listed"
-    
-    market_name = str(request.form['market_name'])
-    icon_url = request.form['icon_url']
-    inspect_link = request.form['inspect_link']
-    
-    if inspect_link == 'None':
-        inspect_link = None
-    
-    price = float(request.form['price'])
+    if is_listing(int(assetid), seller_id):
+        return "Item already listed", 409
 
-    asset_data = get_asset_data_by_name(market_name)
+    asset_data = get_asset_data_by_name(item['market_name'])
     if not asset_data:
-        return "Invalid item"
-    
-    listing_created = insert_listing(seller_id, asset_data.id, assetid, price, icon_url, inspect_link)
-    if listing_created:
-        return redirect(url_for("inventory"))
-    
-    return "Item already listed"
+        return "Invalid item", 400
+
+    insert_listing(seller_id, asset_data.id, int(assetid), price, item['icon_url'], item['inspect_link'])
+    return redirect(url_for("inventory"))
 
 @app.route("/my-listings/")
 @login_required
@@ -123,29 +157,25 @@ def my_listings():
 @app.route("/my-listings/edit", methods=['POST'])
 @login_required
 def my_listings_edit():
-    seller_id = int(request.form['seller_id'])
+    listing_id = request.form.get('listing_id', type=int)
+    new_price = parse_price(request.form.get('new_price'))
+    if listing_id is None or new_price is None:
+        return "Invalid", 400
 
-    # Validate that user in session is one editing the listing's price
-    if session.get('user_id') == seller_id:
-
-        listing_id = int(request.form['listing_id'])
-        new_price = float(request.form['new_price'])
-
-        update_listing_price(listing_id, new_price)
-        return redirect(url_for('my_listings'))
-    return "Invalid"
+    if not update_listing_price(listing_id, session.get('user_id'), new_price):
+        return "Listing not found or can no longer be edited", 404
+    return redirect(url_for('my_listings'))
 
 @app.route("/my-listings/delete", methods=['POST'])
 @login_required
 def my_listings_delete():
-    seller_id = int(request.form['seller_id'])
+    listing_id = request.form.get('listing_id', type=int)
+    if listing_id is None:
+        return "Invalid", 400
 
-    # Validate that user in session is one deleting the listing
-    if session.get('user_id') == seller_id: 
-        listing_id = int(request.form['listing_id'])
-        delete_listing(listing_id)
-        return redirect(url_for('my_listings'))
-    return "Invalid"
+    if not remove_listing(listing_id, session.get('user_id')):
+        return "Listing not found or can no longer be deleted", 404
+    return redirect(url_for('my_listings'))
 
 @app.route("/my-sales")
 @login_required
@@ -178,44 +208,64 @@ def market_item(asset_id):
 ### MARKET END ###
 
 ### LOGIN START ###
+def steam_return_url():
+    return f"{BASE_URL}{url_for('after_login')}"
+
 @app.route("/login")
 def login():
     """Redirects users to Steam's OpenID login page"""
-    return_to_url = f"{BASE_URL}/{url_for("after_login")}"
     steam_login_url = (
         f"{STEAM_OPENID_URL}?"
         "openid.ns=http://specs.openid.net/auth/2.0&"
         "openid.mode=checkid_setup&"
-        f"openid.return_to={return_to_url}&"
+        f"openid.return_to={steam_return_url()}&"
         f"openid.realm={BASE_URL}/&"
         "openid.identity=http://specs.openid.net/auth/2.0/identifier_select&"
         "openid.claimed_id=http://specs.openid.net/auth/2.0/identifier_select"
     )
     return redirect(steam_login_url)
 
+def verify_steam_login(args):
+    """Returns the SteamID64 for a genuine Steam response addressed to this site, else None."""
+    claimed_id = args.get("openid.claimed_id", "")
+    match = CLAIMED_ID_PATTERN.fullmatch(claimed_id)
+    signed = set(args.get("openid.signed", "").split(","))
+
+    if not (match
+            and args.get("openid.identity") == claimed_id
+            and args.get("openid.mode") == "id_res"
+            and args.get("openid.op_endpoint") == STEAM_OPENID_URL
+            and args.get("openid.return_to") == steam_return_url()
+            and {"op_endpoint", "claimed_id", "identity", "return_to", "response_nonce"} <= signed):
+        return None
+
+    openid_params = dict(args.items())
+    openid_params["openid.mode"] = "check_authentication"
+    try:
+        response = requests.post(STEAM_OPENID_URL, data=openid_params, timeout=10)
+    except requests.exceptions.RequestException as e:
+        logging.error("Steam login check failed: %s", type(e).__name__)
+        return None
+
+    if "is_valid:true" not in response.text.split():
+        return None
+    return match.group(1)
+
 @app.route("/after-login")
 def after_login():
-    if "openid.identity" not in request.args:
-        return "Steam login failed", 400
-
-    steam_id = request.args["openid.identity"].split("/")[-1] # Extract Steam ID from OpenID URL
-
-    openid_params = {key: request.args[key] for key in request.args}
-    openid_params["openid.mode"] = "check_authentication" # Verify OpenID response
-
-    response = requests.post(STEAM_OPENID_URL, data=openid_params)
-    if "is_valid:true" not in response.text:
+    steam_id = verify_steam_login(request.args)
+    if not steam_id:
         return "Steam login validation failed", 400
 
-    session["steam_id"] = steam_id  # Store in session
-    
     ### Checks if user is new or returning - If new, data is stored in DB ###
-
     if not is_user(steam_id):
         user_data = fetch_steam_info(steam_id)
-        create_user(user_data)
+        if not create_user(user_data):
+            return "Could not fetch your Steam profile, try again", 502
 
     user = get_user_by_steam_id(steam_id)
+    session.clear()
+    session["steam_id"] = steam_id
     session["user_id"] = user.id
     update_last_login(user.id)
 
@@ -239,16 +289,24 @@ def save_user_settings():
     if "user_id" not in session:
         return jsonify({"message": "Unauthorized"}), 401
 
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
 
     setting = data.get("setting")
     value = data.get("value")
+    if not isinstance(setting, str) or not isinstance(value, str):
+        return jsonify({"message": "Invalid request"}), 400
+    value = value.strip()
 
     user_id = session.get("user_id")
     
     valid_settings = {"steam_api_key", "trade_link", "wallet_address", "trade_access_token"}
     if setting not in valid_settings:
         return jsonify({"message": "Invalid setting"}), 400
+
+    if value and setting == "trade_link" and not validate_trade_url(value, session.get("steam_id"))[0]:
+        return jsonify({"message": "That is not your Steam trade link"}), 400
+    if value and setting == "wallet_address" and not re.fullmatch(r"0x[0-9a-fA-F]{40}", value):
+        return jsonify({"message": "Invalid wallet address"}), 400
 
     if setting in {"steam_api_key", "trade_link", "trade_access_token"}:
         value = None if value == '' else encrypt(value)
@@ -261,119 +319,76 @@ def save_user_settings():
 @app.route("/api/buy-listing", methods=['POST'])
 @authorization_required
 def buy_listing():
-
     buyer_id = session.get('user_id')
+    data = request.get_json(silent=True) or {}
 
-    data = request.get_json()
-    listing_id = data.get('listing_id')
+    try:
+        listing_id = int(data.get('listing_id'))
+    except (TypeError, ValueError):
+        return jsonify(success=False, message="Invalid listing"), 400
 
-    # 1 confirm purchase went through and funds are in smart contract
-    """Pass for now"""
+    # No on-chain verification exists yet, so purchases are refused unless mock payments are enabled
+    if not app.config.get("ALLOW_MOCK_PAYMENTS"):
+        return jsonify(success=False, message="Checkout is not available yet"), 503
 
-    # 2 lock listing
-    edit_listing_status(listing_id, 'Locked')
-
-    # 3 fetch listing details
     listing = get_listing_by_id(listing_id)
     if not listing:
-        return jsonify({'success': False, 'error': 'Listing not found'}), 404
-    
-    seller_id = listing.seller_id
-    amount = listing.price
+        return jsonify(success=False, message="Listing not found"), 404
+    if listing.seller_id == buyer_id:
+        return jsonify(success=False, message="You cannot buy your own listing"), 403
+    if not get_user_by_user_id(buyer_id).trade_link:
+        return jsonify(success=False, message="Save your trade link in Settings first"), 400
 
-    asset_id = listing.asset_id
-    market_name = get_asset_data_by_id(asset_id).name
-    
-    # 4 start a transaction record
-    transaction_hash = "0x44"
-    create_transaction(buyer_id, seller_id, listing_id, amount, transaction_hash)
+    if not purchase_listing(listing_id, buyer_id, "mock"):
+        return jsonify(success=False, message="Listing is no longer available"), 409
 
-    # 5 notify seller
-    ###create_notification(
-    ###    seller_id,
-    ###    f"Your listing for '{market_name}' has been bought, "
-    ###    "you have 12 hours to accept the sale."
-    ###    )
-
-    return jsonify({'success': True})
+    return jsonify(success=True)
 
 @app.route("/api/get-trade-payload/<int:transaction_id>", methods=['GET'])
 @authorization_required
 def get_trade_payload(transaction_id):
-
-    if not transaction_id:
-        return jsonify(success=False), 403
-    
-    # VALIDATION START
-    user_id = session.get('user_id')
-    seller_id = get_buyer_and_seller(transaction_id).get("seller_id") # Get seller UserID from transaction
-
-    if not user_id == seller_id:
-        return jsonify("Unauthorized"), 401
-    # VALIDATION END
+    transaction = owned_transaction(transaction_id)
+    if not transaction:
+        return jsonify(success=False, message="Unauthorized"), 403
+    if transaction.status != 'AwaitingSellerAction':
+        return jsonify(success=False, message="Trade is not waiting to be sent"), 409
 
     payload = build_trade_payload(transaction_id)
-    if not payload.get("buyer_trade_token"):
-        return jsonify(success=False, message="Buyer trade link not found"), 403
-    
+    if not payload:
+        return jsonify(success=False, message="Buyer trade link not found"), 409
+
     return jsonify(success=True, payload=payload), 200
 
 @app.route("/api/accept-trade/<int:transaction_id>", methods=['POST'])
 @authorization_required
 def accept_trade(transaction_id):
-    
-    if not transaction_id:
-        return jsonify(success=False), 403
+    if not owned_transaction(transaction_id):
+        return jsonify(success=False, message="Unauthorized"), 403
 
-    
-    # VALIDATION START
-    user_id = session.get('user_id')
-    seller_id = get_buyer_and_seller(transaction_id).get("seller_id") # Get seller UserID from transaction
-
-    if not user_id == seller_id:
-        return jsonify("Unauthorized"), 401
-    # VALIDATION END
-
-    edit_transaction_status(transaction_id, 'AwaitingSellerAction')
+    if not advance_transaction(transaction_id, 'PendingAcceptance', 'AwaitingSellerAction'):
+        return jsonify(success=False, message="Trade cannot be accepted"), 409
     return jsonify(success=True), 200
 
 @app.route("/api/send-trade-response", methods=['POST'])
 @authorization_required
 def send_trade_response():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
 
-    transaction_id = data.get("transaction_id")
-    trade_offer_id = data.get("trade_offer_id")
+    transaction_id = str(data.get("transaction_id", ""))
+    trade_offer_id = str(data.get("trade_offer_id", ""))
 
-    if not transaction_id or not trade_offer_id:
-        return jsonify({"success": False, "error": "Missing data"}), 400
+    if not re.fullmatch(r"\d{1,10}", transaction_id) or not re.fullmatch(r"\d{1,19}", trade_offer_id):
+        return jsonify(success=False, error="Missing or invalid data"), 400
 
-    # Verify seller is owner of this transaction
-    user_id = int(session.get('user_id'))
-    transaction_info = get_buyer_and_seller(transaction_id)
-    seller_id = int(transaction_info.get("seller_id"))
+    if not owned_transaction(int(transaction_id)):
+        return jsonify(success=False, error="Unauthorized"), 403
 
-    if not user_id == seller_id:
-        return jsonify({"success": False, "error": "Unauthorized"}), 403
+    # The offer itself is checked against Steam before the transaction is settled
+    if not advance_transaction(int(transaction_id), 'AwaitingSellerAction', 'TradeSent',
+                               trade_offer_id=int(trade_offer_id)):
+        return jsonify(success=False, error="Trade cannot be marked as sent"), 409
 
-    # Insert trade offer id into database to track trade
-    insert_trade_offer_id(transaction_id, trade_offer_id)
-    # Save the trade offer ID and mark transaction as 'TradeSent'
-    success = edit_transaction_status(transaction_id, 'TradeSent')
-
-    # Notify buyer to accept trade
-    buyer_id = transaction_info.get("buyer_id")
-    seller = get_user_by_user_id(user_id)
-    ###create_notification(
-    ###    buyer_id,
-    ###    f"Seller, {seller.name}, has just sent you a trade. ",
-    ###    "You have 12 hours to accept it."
-    ###)
-
-    if success:
-        return jsonify({"success": True}), 200
-    else:
-        return jsonify({"success": False, "error": "DB update failed"}), 500
+    return jsonify(success=True), 200
 
 @app.route("/api/me/get-pending-trades", methods=['GET'], strict_slashes=False)
 @authorization_required
@@ -385,54 +400,39 @@ def get_pending_trades():
 @app.route("/api/me/process-matching-offers", methods=['POST'], strict_slashes=False)
 @authorization_required
 def process_matching_offers():
-    offers = request.get_json()
+    """
+    The client only says which offers may have changed. Their state is read from
+    Steam with the seller's own Web API key.
+    """
+    offers = request.get_json(silent=True)
 
     if not isinstance(offers, list):
         return jsonify(success=False, error="Expected a list of offers"), 400
 
-    valid_states = [2, 3, 9, 11]
+    seller = get_user_by_user_id(session.get('user_id'))
+    if not seller.steam_api_key:
+        return jsonify(success=False, error="Save your Steam API key in Settings to verify trades"), 409
+    api_key = decrypt(seller.steam_api_key)
 
-    for offer in offers:
-        offer_state = offer.get("state")
-        offer_id = offer.get("offer_id")
+    offer_ids = {str(o.get("offer_id")) for o in offers if isinstance(o, dict)}
 
-        if not offer_id or offer_state is None:
-            logging.warning("Skipping invalid offer: %s", offer)
+    for offer_id in offer_ids:
+        if not re.fullmatch(r"\d{1,19}", offer_id):
             continue
 
-        if offer_state in [2, 9, 11]:
+        # Only this seller's transactions that are waiting on an offer
+        transaction = get_sent_transaction(int(offer_id), seller.id)
+        if not transaction:
             continue
 
-        if offer_state not in valid_states:
-            status = "Failed"
-        elif offer_state in [3, 11]:
-            status = "Success"
-        else:
-            continue
+        response = fetch_trade_info(api_key, offer_id)
+        offer = ((response or {}).get("response") or {}).get("offer")
+        buyer = get_user_by_user_id(transaction.buyer_id)
+        listing = get_listing_by_id(transaction.listing_id)
 
-        transaction_id = get_transaction_id_by_offer_id(offer_id)
-        if not transaction_id:
-            logging.error("No transaction found for offer_id %s", offer_id)
-            continue
-
-        listing_id = get_listing_id_by_transaction_id(transaction_id)
-        if not listing_id:
-            logging.error("No listing found for transaction_id %s", transaction_id)
-            continue
-
-        if status == "Failed":
-
-            logging.info("Marking transaction #%s as Failed", transaction_id)
-
-            edit_listing_status(listing_id, "Active")
-            edit_transaction_status(transaction_id, "Failed")
-
-        elif status == "Success":
-            
-            logging.info("Marking transaction #%s as Failed", transaction_id)
-
-            edit_listing_status(listing_id, "Sold")
-            edit_transaction_status(transaction_id, "Success")
+        outcome = offer_outcome(offer, offer_id, buyer.steam_id, listing.assetid)
+        if outcome:
+            settle_transaction(transaction.id, outcome)
 
     return jsonify(success=True), 200
 
@@ -443,4 +443,4 @@ def debug():
     return dict(session)
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=3000, debug=True)
+    app.run(host="127.0.0.1", port=3000, debug=False)
