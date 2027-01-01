@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from support import SELLER, AppTestCase, Listing, Transaction, db
+from support import SELLER, AppTestCase, Listing, Order, db
 
 from ethercs import config, worker
 from ethercs.cache import cache
@@ -97,13 +97,13 @@ class Catalogue(AppTestCase):
 
 class Worker(AppTestCase):
 
-    def test_settles_a_sent_trade_without_the_extension(self):
-        self.sale("TradeSent", trade_offer_id=99)
+    def test_moves_a_sent_trade_on_without_the_extension(self):
+        self.sale("OfferSent", trade_offer_id=99)
         offer = {"tradeofferid": "99", "is_our_offer": True, "accountid_other": 2, "trade_offer_state": 3,
                  "items_to_give": [{"appid": 730, "assetid": "555"}]}
         with patch.object(offers, "fetch_trade_info", return_value={"response": {"offer": offer}}):
             worker.run_once()
-        self.assertEqual(self.row(Transaction).status, "Success")
+        self.assertEqual(self.row(Order).status, "InProtection")
         self.assertEqual(self.row(Listing).status, "Sold")
 
     def test_one_failing_job_does_not_stop_the_rest(self):

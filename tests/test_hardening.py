@@ -3,13 +3,13 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
-from support import SELLER, SITE, STEAM_ID, AppTestCase, Listing, Transaction, db, inventory
+from support import SELLER, SITE, STEAM_ID, AppTestCase, Listing, Order, db, inventory
 
 from ethercs.auth import openid
 from ethercs.escrow import payments as escrow
 from ethercs.listings import routes as listing_routes
-from ethercs.models import SimulatedPayment
-from ethercs.orders import offers
+from ethercs.models import SimulatedPayment, naive_now
+from ethercs.orders import offers, service
 from ethercs.security import EXTENSION_ORIGIN
 
 CLAIMED = f"https://steamcommunity.com/openid/id/{STEAM_ID[SELLER]}"
@@ -102,11 +102,12 @@ class PaymentsAndTrades(AppTestCase):
     def buy(self):
         return self.post(self.buyer, "/api/buy-listing", json={"listing_id": 1})
 
-    def test_unconfirmed_payment_leaves_nothing_behind(self):
+    def test_unconfirmed_payment_reserves_then_expires(self):
         with patch.object(escrow.payments, "confirm", return_value=False):
             self.assertEqual(self.buy().status_code, 402)
-        self.assertEqual((self.row(Listing).status, Transaction.query.count(), SimulatedPayment.query.count()),
-                         ("Active", 0, 0))
+            self.assertEqual((self.row(Listing).status, self.row(Order).status), ("Locked", "AwaitingPayment"))
+            service.advance(1, at=naive_now() + timedelta(minutes=16))
+        self.assertEqual((self.row(Listing).status, self.row(Order).status), ("Active", "Expired"))
 
     def test_money_goes_one_way_only(self):
         self.buy()
@@ -120,28 +121,31 @@ class PaymentsAndTrades(AppTestCase):
         with patch.object(offers, "fetch_trade_info", return_value={"response": {"offer": steam_offer}}):
             self.post(client, "/api/me/process-matching-offers", origin=EXTENSION_ORIGIN,
                       token=None, json=[{"offer_id": "99", "state": 3}])
-        return self.row(Transaction).status
+        return self.row(Order).status
 
     def send_offer(self):
         self.buy()
         self.assertEqual(self.post(self.seller, "/api/accept-trade/1").status_code, 200)
         sent = {"transaction_id": "1", "trade_offer_id": "99", "status": "success"}
-        self.assertEqual(self.post(self.seller, "/api/send-trade-response", json=sent).status_code, 200)
-        return {"tradeofferid": "99", "is_our_offer": True, "accountid_other": 2,
-                "items_to_give": [{"appid": 730, "assetid": "555"}], "trade_offer_state": 2}
+        offer = {"tradeofferid": "99", "is_our_offer": True, "accountid_other": 2,
+                 "items_to_give": [{"appid": 730, "assetid": "555"}], "trade_offer_state": 2}
+        with patch.object(offers, "fetch_trade_info", return_value={"response": {"offer": offer}}):
+            self.assertEqual(self.post(self.seller, "/api/send-trade-response", json=sent).status_code, 200)
+        self.assertEqual(self.row(Order).status, "OfferSent")
+        return offer
 
     def test_sale_is_settled_by_what_steam_says(self):
         offer = self.send_offer()
-        self.assertEqual(self.run_offer(self.seller, offer), "TradeSent") # client claims accepted
+        self.assertEqual(self.run_offer(self.seller, offer), "OfferSent")  # client claims accepted
         accepted = {**offer, "trade_offer_state": 3}
         wrong_item = {**accepted, "items_to_give": [{"appid": 730, "assetid": "1"}]}
-        self.assertEqual(self.run_offer(self.seller, wrong_item), "TradeSent")
-        self.assertEqual(self.run_offer(self.seller, accepted), "Success")
-        self.assertEqual((self.row(Listing).status, self.payment().state), ("Sold", "released"))
+        self.assertEqual(self.run_offer(self.seller, wrong_item), "OfferSent")
+        self.assertEqual(self.run_offer(self.seller, accepted), "InProtection")
+        self.assertEqual((self.row(Listing).status, self.payment().state), ("Sold", "held"))
 
     def test_declined_offer_refunds_the_buyer(self):
         offer = self.send_offer()
-        self.assertEqual(self.run_offer(self.seller, {**offer, "trade_offer_state": 7}), "Failed")
+        self.assertEqual(self.run_offer(self.seller, {**offer, "trade_offer_state": 7}), "Refunded")
         self.assertEqual((self.row(Listing).status, self.payment().state), ("Active", "refunded"))
 
 

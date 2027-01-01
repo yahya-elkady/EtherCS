@@ -1,13 +1,17 @@
 import datetime
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import Enum
+from sqlalchemy import Enum, event
 from sqlalchemy.dialects.mysql import BIGINT
 
 db = SQLAlchemy()
 
 def utcnow():
     return datetime.datetime.now(datetime.UTC)
+
+def naive_now():
+    """UTC without a time zone, the way DateTime columns come back from the database."""
+    return utcnow().replace(tzinfo=None)
 
 class User(db.Model):
     __tablename__ = "users"
@@ -85,30 +89,47 @@ class Asset(db.Model):
 
     icon_url = db.Column(db.String(512), nullable=False)
 
-class Transaction(db.Model):
-    __tablename__ = "transactions"
+class Order(db.Model):
+    __tablename__ = "orders"
 
-    id = db.Column(db.Integer, primary_key=True, unique=True)
-    buyer_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    seller_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    buyer_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    seller_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
     listing_id = db.Column(db.Integer, db.ForeignKey('listings.id'), nullable=False)
 
     amount = db.Column(db.Numeric(10, 2), nullable=False)
+    payment_reference = db.Column(db.String(66), nullable=False)
 
-    # Will be set to uniqueand indexed when web3 is integrated
-    transaction_hash = db.Column(db.String(66), nullable=False)
-
+    # Changed only by ethercs/orders/machine.py
     status = db.Column(Enum(
-        'PendingAcceptance',
-        'AwaitingSellerAction',
-        'TradeSent',
-        'Success',
-        'Failed',
-        name='transaction_status'
-    ), default='PendingAcceptance', nullable=False)
+        'AwaitingPayment', 'Funded', 'SellerAccepted', 'OfferSent', 'InProtection',
+        'Released', 'Refunded', 'Expired', 'Frozen', name='order_status'),
+        default='AwaitingPayment', nullable=False, index=True)
     trade_offer_id = db.Column(BIGINT(unsigned=True), unique=True, index=True, nullable=True)
-    
-    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+    updated_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+    funded_at = db.Column(db.DateTime, nullable=True)
+    delivered_at = db.Column(db.DateTime, nullable=True)
+    frozen_at = db.Column(db.DateTime, nullable=True)
+
+class OrderEvent(db.Model):
+    """The history of an order. Rows are only ever added."""
+    __tablename__ = "order_events"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False, index=True)
+    from_status = db.Column(db.String(16), nullable=True)
+    to_status = db.Column(db.String(16), nullable=False)
+    actor = db.Column(db.String(16), nullable=False)
+    note = db.Column(db.String(255), nullable=False, default="")
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+
+def _refuse_change(mapper, connection, target):
+    raise ValueError("order_events is append-only")
+
+event.listen(OrderEvent, "before_update", _refuse_change)
+event.listen(OrderEvent, "before_delete", _refuse_change)
 
 class Notification(db.Model):
     __tablename__ = "notifications"

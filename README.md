@@ -13,7 +13,7 @@ EtherCS is a prototype peer-to-peer marketplace for CS2 (Counter-Strike 2) items
 - Steam OpenID login and inventory fetching.
 - List items, edit prices and delete listings.
 - Marketplace showing active listings, sorted by price.
-- Transaction statuses: *PendingAcceptance → AwaitingSellerAction → TradeSent → Success / Failed*.
+- Order states: *AwaitingPayment → Funded → SellerAccepted → OfferSent → InProtection → Released*, or *Refunded*, *Expired*, *Frozen*. Moves are defined in `ethercs/orders/machine.py` and logged in `order_events`.
 
 ## Escrow
 
@@ -51,7 +51,15 @@ You need Python 3.12+ and a MySQL database. Redis is optional: without `REDIS_UR
 4. Fill the item catalogue: `flask --app app catalog import` (or `--file all.json`). Items can't be listed until it is filled.
 5. Point `ethercs.com` to `127.0.0.1` in your hosts file, or set `BASE_URL`.
 6. Start: `python app.py`, then open `http://ethercs.com:3000`.
-7. Optional background jobs: `flask --app app worker`. It checks sent trade offers with each seller's API key.
+7. Run the worker: `flask --app app worker`. It applies order deadlines and checks trade offers with each seller's API key.
+
+## Orders
+
+```bash
+flask --app app orders history 1
+```
+
+`flask --app app orders freeze 1 --reason "..."` stops an order, and `orders resolve 1 release` or `refund` (with `--reason`) decides it.
 
 ## Settings
 

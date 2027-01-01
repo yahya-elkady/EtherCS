@@ -8,20 +8,20 @@ import time
 from datetime import timedelta
 
 from ethercs.auth.openid import NONCE_LIFETIME
-from ethercs.auth.queries import get_user_by_user_id
 from ethercs.cache import cache
-from ethercs.crypto import decrypt
-from ethercs.models import Transaction, UsedNonce, db, utcnow
-from ethercs.orders.offers import check_sent_transaction
+from ethercs.models import Order, UsedNonce, db, utcnow
+from ethercs.orders import machine, service
 
 
-def verify_sent_trades():
-    """Settles finished offers even when no browser extension reports them."""
-    for transaction in Transaction.query.filter_by(status="TradeSent").all():
-        seller = get_user_by_user_id(transaction.seller_id)
-        if not seller.steam_api_key or not transaction.trade_offer_id:
-            continue
-        check_sent_transaction(transaction, decrypt(seller.steam_api_key))
+def advance_orders():
+    """Deadlines, payments and trade checks for every open order."""
+    ids = [row.id for row in db.session.query(Order.id).filter(Order.status.in_(machine.OPEN))]
+    for order_id in ids:
+        try:
+            service.advance(order_id)
+        except Exception:
+            db.session.rollback()
+            logging.exception("Could not advance order %s", order_id)
 
 
 def purge_used_nonces():
@@ -31,7 +31,7 @@ def purge_used_nonces():
     db.session.commit()
 
 
-JOBS = (verify_sent_trades, purge_used_nonces)
+JOBS = (advance_orders, purge_used_nonces)
 
 
 def run_once():

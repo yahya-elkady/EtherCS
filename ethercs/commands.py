@@ -37,6 +37,39 @@ def worker_command(once):
         worker.run_forever(current_app.config["WORKER_INTERVAL_SECONDS"])
 
 
+orders = AppGroup("orders", help="Look into and decide orders.")
+
+
+@orders.command("history")
+@click.argument("order_id", type=int)
+def order_history(order_id):
+    """Print everything that happened to an order."""
+    from ethercs.models import OrderEvent
+    for e in OrderEvent.query.filter_by(order_id=order_id).order_by(OrderEvent.id):
+        click.echo(f"{e.created_at:%Y-%m-%d %H:%M}  {e.from_status or '-'} -> {e.to_status}  [{e.actor}] {e.note}")
+
+
+@orders.command("freeze")
+@click.argument("order_id", type=int)
+@click.option("--reason", required=True)
+def freeze_order(order_id, reason):
+    """Stop an order while it is looked into."""
+    from ethercs.orders import service
+    if not service.get_order(order_id) or not service.freeze(order_id, reason):
+        raise click.ClickException("That order cannot be frozen")
+
+
+@orders.command("resolve")
+@click.argument("order_id", type=int)
+@click.argument("move", type=click.Choice(["release", "refund"]))
+@click.option("--reason", required=True)
+def resolve_order(order_id, move, reason):
+    """Decide a frozen order: pay the seller or refund the buyer."""
+    from ethercs.orders import service
+    if not service.get_order(order_id) or not service.resolve(order_id, move, reason):
+        raise click.ClickException("Only a frozen order can be decided")
+
+
 def register_commands(app):
-    for command in (catalog, seed_command, worker_command):
+    for command in (catalog, orders, seed_command, worker_command):
         app.cli.add_command(command)

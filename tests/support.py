@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ethercs import create_app  # noqa: E402
 from ethercs.crypto import encrypt  # noqa: E402
-from ethercs.models import Asset, Listing, Transaction, User, db  # noqa: E402
+from ethercs.models import Asset, Listing, Order, SimulatedPayment, User, db, naive_now  # noqa: E402
 
 app = create_app("test")
 
@@ -83,8 +83,12 @@ class AppTestCase(unittest.TestCase):
         return db.session.get(model, key)
 
     def sale(self, status, **values):
-        """A transaction on listing 1, already in the given status."""
-        db.session.add(Transaction(id=1, buyer_id=BUYER, seller_id=SELLER, listing_id=1, amount=100,
-                                   transaction_hash="x", status=status, **values))
+        """Order 1 for listing 1, already in the given status, with its payment held."""
+        now = naive_now()
+        db.session.add(SimulatedPayment(reference="sim_1", buyer_id=BUYER, seller_id=SELLER, amount=100,
+                                        state="held"))
+        db.session.add(Order(**{"id": 1, "buyer_id": BUYER, "seller_id": SELLER, "listing_id": 1,
+                                "amount": 100, "payment_reference": "sim_1", "status": status,
+                                "created_at": now, "funded_at": now, **values}))
         db.session.get(Listing, 1).status = "Locked"
         db.session.commit()

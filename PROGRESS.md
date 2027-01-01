@@ -6,11 +6,12 @@ Order: 1, 2, 3, 6, 7, 8, 9, 10, 11. Steps 4, 5 and 12 wait for your go-ahead.
 | Step | State | Branch |
 |---|---|---|
 | 1. Close the holes | Done (one bullet held, question 1) | `step-1-close-holes` |
-| 2. Foundation | Built; CI has not run (nothing is pushed) | `step-2-foundation` |
-| 3. Order state machine | Next | – |
-| 6, 7, 8, 9, 10, 11 | Not started | – |
+| 2. Foundation | Built; no CI run has appeared | `step-2-foundation` |
+| 3. Order state machine | Done | `step-3-order-states` |
+| 6. Prove the trade | Next | – |
+| 7, 8, 9, 10, 11 | Not started | – |
 
-Nothing is pushed or merged. Each step's branch starts from the previous step's branch.
+Each step's branch is pushed to `origin` when the step ends (asked on 31 December 2026). Nothing is merged. Each step's branch starts from the previous step's branch.
 
 ## Extra requirements (added 31 December 2026)
 
@@ -61,7 +62,7 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 
 **Tests:** 37 passed, ruff clean. The baseline was applied, checked, downgraded and reapplied on a scratch MySQL. `docker compose up` served the market with four sample items. The old-code comparison for Step 1 no longer runs against the new layout; it was checked at `bcd285b`.
 
-**Not met yet:** "every push runs the tests" needs a push. The workflow is in `.github/workflows/ci.yml`.
+**Not met yet:** "every push runs the tests". The branches are pushed, but GitHub showed no workflow run. Check the repository's Actions tab and enable Actions if it is off. The workflow is in `.github/workflows/ci.yml`.
 
 **Changes on your machine**
 - The old migration files, including 8 that were never in git, are in `..\old_migrations`.
@@ -72,6 +73,26 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 **Worth knowing**
 - `python app.py` does not start the worker. If you run it, it calls Steam with sellers' saved API keys.
 - Without `REDIS_URL`, the cache and rate limits live in one process.
+
+## Step 3: order state machine (1 January 2027)
+
+**Changed**
+- `orders` and append-only `order_events` replace `transactions`. Only `ethercs/orders/machine.py` changes a status, and only the payment interface can set Funded, Released or Refunded.
+- A reported offer ID changes nothing until Steam confirms the offer, item and buyer. A wrong one is cleared so the seller can report another.
+- Deadlines: 15 minutes to pay, 12 hours from payment to send, 8 days of protection, 30 days of freeze. The worker applies them.
+- Release needs Steam to confirm the offer again. If Steam stays silent for 3 days past a deadline, the order is frozen, not paid or refunded blind.
+- `flask orders history`, `freeze` and `resolve`.
+
+**Choices I made where the plan was silent**
+- A new `Expired` state for unpaid orders.
+- Accepting a sale now requires the seller's Steam API key, or delivery could not be verified.
+- After a refund the item goes back on sale only if the offer was declined or expired. If the seller did not deliver or reversed, the listing is removed.
+
+**Tests:** 53 passed, ruff clean. Every allowed move, every other combination refused, and 150 random runs of 60 messages each kept the history, money and listing consistent. "Done when" is met. The migration was applied with sample old sales, checked, downgraded and reapplied on a scratch MySQL.
+
+**Your database is upgraded** (31 December 2026). Your one old sale, already a success, is in `orders` as `Released`; listings are unchanged and `transactions` is kept. A backup from just before is in `..\backups`.
+
+**Limit until Step 6:** Steam's offer still looks accepted after a reversal, so this code can miss one. Money is simulated.
 
 ## Questions for you
 
