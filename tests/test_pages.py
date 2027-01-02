@@ -42,7 +42,7 @@ class Market(AppTestCase):
         db.session.commit()
         page = self.get(self.buyer, "/market").get_data(as_text=True)
         self.assertEqual(page.count('class="card"'), PAGE_SIZE)
-        self.assertIn("Page 1 of 2", page)
+        self.assertIn('href="/market?page=2">Load more', page)
 
     def test_item_and_listing_pages(self):
         for path in ("/listing/1", "/market/item/1/"):
@@ -109,3 +109,12 @@ class SellingAndOrders(AppTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TimedOutPurchase(AppTestCase):
+    def test_the_buyer_can_look_up_their_order_and_nobody_else_can(self):
+        self.assertIsNone(self.get(self.buyer, "/api/listing-order/1").get_json()["order_id"])
+        self.post(self.buyer, "/api/buy-listing", json={"listing_id": 1})
+
+        self.assertIsNotNone(self.get(self.buyer, "/api/listing-order/1").get_json()["order_id"])
+        self.assertIsNone(self.get(self.seller, "/api/listing-order/1").get_json()["order_id"])

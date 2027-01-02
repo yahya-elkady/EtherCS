@@ -22,7 +22,7 @@
               <span class="small muted">{{ item.details.wear }} <span class="num">{{ '%.4f'|format(item.details.float_value) }}</span></span>
               {{ float_bar(item.details.float_value) }}
             {% endif %}
-            {% if item.listed %}<span class="badge badge-good">Listed</span>
+            {% if item.listed %}<span class="badge">Listed</span>
             {% elif item.tradable != 1 %}<span class="badge">Not tradable yet</span>
             {% elif not item.sellable %}<span class="badge">Not in our catalogue</span>
             {% else %}

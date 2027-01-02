@@ -20,7 +20,7 @@
   <div class="sell-bar row between">
     <span>Total <span class="price">${{ '%.2f'|format(total) }}</span></span>
     {% if user %}
-      <button class="btn btn-primary" type="button" id="checkout" data-ids="{{ listings|map(attribute='id')|join(',') }}">Buy {{ listings|length }} item{{ '' if listings|length == 1 else 's' }}</button>
+      <button class="btn btn-primary" type="button" id="checkout" data-ids="{{ listings|map(attribute='id')|join(',') }}">Buy {{ listings|length }} item{{ '' if listings|length == 1 else 's' }} for ${{ '%.2f'|format(total) }}</button>
     {% else %}
       <a class="btn btn-primary" href="{{ url_for('auth.login') }}">Sign in to buy</a>
     {% endif %}

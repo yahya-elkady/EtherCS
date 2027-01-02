@@ -2,35 +2,83 @@
 const EtherCS = (() => {
   const token = document.querySelector('meta[name="csrf-token"]').content;
 
+  // Brief confirmations disappear. Errors stay until the next attempt.
   function toast(message, tone = "bad") {
     const note = document.createElement("div");
     note.className = `notice notice-${tone}`;
     note.textContent = message;
-    document.querySelector(".toasts").append(note);
-    setTimeout(() => note.remove(), 7000);
+    if (tone === "good") {
+      document.querySelector(".toasts").append(note);
+      setTimeout(() => note.remove(), 4000);
+      return;
+    }
+    document.getElementById("errors").replaceChildren(note);
+    note.scrollIntoView({ block: "nearest" });
   }
 
+  const clearError = () => document.getElementById("errors").replaceChildren();
+
   // Posts JSON. Resolves {ok, message}; a network failure is a message too, not an exception.
+  // `unknown` means the server may or may not have done it.
   async function post(url, body = null) {
+    clearError();
     try {
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+        signal: AbortSignal.timeout(20000),
         ...(body && { body: JSON.stringify(body) }),
       });
       const data = await res.json().catch(() => ({}));
-      return { ok: res.ok, data, message: data.message || (res.ok ? "" : "Something went wrong.") };
+      return { ok: res.ok, unknown: res.status >= 500 && res.status !== 503, data, message: data.message || (res.ok ? "" : "Something went wrong.") };
     } catch {
-      return { ok: false, message: "No connection. Check your internet and try again." };
+      return { ok: false, unknown: true, message: "No connection. Check your internet and try again." };
     }
   }
 
-  const busy = (button, on) => {
+  // The button keeps its width while it works, and cannot be pressed twice
+  function busy(button, on, label = "Processing…") {
+    if (on) {
+      if (!button.dataset.label) {
+        button.dataset.label = button.innerHTML;
+        button.style.width = `${button.offsetWidth}px`;
+      }
+      const fits = parseInt(button.style.width, 10) >= 120;
+      button.textContent = fits ? label : "";
+      if (!fits) button.setAttribute("aria-label", label);
+    } else if (button.dataset.label) {
+      button.innerHTML = button.dataset.label;
+      delete button.dataset.label;
+      button.style.width = "";
+      button.removeAttribute("aria-label");
+    }
     button.disabled = on;
     button.setAttribute("aria-busy", on);
-  };
+  }
 
-  return { toast, post, busy };
+  // Item images shimmer until they are decoded, and say so if they cannot be
+  function images(root = document) {
+    root.querySelectorAll(".well img, .hero-image img").forEach((img) => {
+      const box = img.parentElement;
+      box.classList.add("skeleton");
+      img.decode().then(
+        () => box.classList.remove("skeleton"),
+        () => { box.classList.remove("skeleton"); box.classList.add("failed"); },
+      );
+    });
+  }
+
+  // The buyer's order for a listing, if the server made one. Null if it cannot be asked.
+  async function findOrder(listingId) {
+    try {
+      const res = await fetch(`/api/listing-order/${listingId}`, { signal: AbortSignal.timeout(10000) });
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  return { toast, post, busy, images, findOrder, clearError };
 })();
 
 const menu = document.querySelector(".menu-button");
@@ -47,7 +95,7 @@ document.querySelectorAll("details[data-wide-open]").forEach((details) => {
 // A bar at the top while the next page loads
 document.addEventListener("click", (event) => {
   const link = event.target.closest("a[href]");
-  if (link && !link.target && link.origin === location.origin && !link.hash && !event.ctrlKey && !event.metaKey) {
+  if (!event.defaultPrevented && link && !link.target && link.origin === location.origin && !link.hash && !event.ctrlKey && !event.metaKey) {
     document.body.classList.add("loading");
   }
 });
@@ -58,20 +106,42 @@ document.addEventListener("submit", (event) => {
     event.preventDefault();
     return;
   }
+  if (form.dataset.sending) {
+    event.preventDefault();
+    return;
+  }
+  form.dataset.sending = "true";
   document.body.classList.add("loading");
-  if (event.submitter) event.submitter.setAttribute("aria-busy", "true");
+  // After the browser has read the form, so the pressed button's value is still sent
+  const button = event.submitter;
+  if (button) setTimeout(() => EtherCS.busy(button, true));
 });
-window.addEventListener("pageshow", () => document.body.classList.remove("loading"));
+window.addEventListener("pageshow", () => {
+  document.body.classList.remove("loading");
+  document.querySelectorAll("form[data-sending]").forEach((form) => delete form.dataset.sending);
+  document.querySelectorAll("button[data-label]").forEach((button) => EtherCS.busy(button, false));
+});
 
-// Item images shimmer until they arrive, and say so if they cannot
-document.querySelectorAll(".well img, .hero-image img").forEach((img) => {
-  const settle = () => img.parentElement.classList.remove("skeleton");
-  const fail = () => { settle(); img.removeAttribute("src"); img.alt = "Image unavailable"; };
-  if (img.complete) return img.naturalWidth ? settle() : fail();
-  img.parentElement.classList.add("skeleton");
-  img.addEventListener("load", settle);
-  img.addEventListener("error", fail);
+EtherCS.images();
+
+document.querySelectorAll(".copy-button").forEach((button) => {
+  button.addEventListener("click", () => navigator.clipboard.writeText(button.dataset.copy)
+    .then(() => EtherCS.toast(button.dataset.done, "good"), () => EtherCS.toast("Your browser did not allow copying.")));
 });
+
+// A purchase that timed out is looked up before it can be tried again
+async function checkPurchase(button, listingId) {
+  EtherCS.busy(button, true, "Checking payment status…");
+  const found = await EtherCS.findOrder(listingId);
+  if (found?.order_id) {
+    location.href = `/orders/${found.order_id}`;
+  } else if (found) {
+    EtherCS.busy(button, false);
+    EtherCS.toast("No order was placed. You can try again.");
+  } else {
+    EtherCS.toast("We could not check your payment. Reconnect, then open Purchases before buying again.");
+  }
+}
 
 document.querySelectorAll(".buy-button").forEach((button) => {
   button.addEventListener("click", async () => {
@@ -80,6 +150,10 @@ document.querySelectorAll(".buy-button").forEach((button) => {
     const result = await EtherCS.post("/api/buy-listing", { listing_id: Number(button.dataset.listingId) });
     if (result.ok) {
       location.href = result.data.pay_url || "/my-purchases";
+      return;
+    }
+    if (result.unknown) {
+      await checkPurchase(button, button.dataset.listingId);
       return;
     }
     EtherCS.toast(result.message);
@@ -95,6 +169,10 @@ checkout?.addEventListener("click", async () => {
   let bought = 0;
   for (const id of checkout.dataset.ids.split(",")) {
     const result = await EtherCS.post("/api/buy-listing", { listing_id: Number(id) });
+    if (result.unknown) {
+      await checkPurchase(checkout, id);
+      return;
+    }
     if (result.ok) bought += 1;
     else failures.push(result.message);
   }

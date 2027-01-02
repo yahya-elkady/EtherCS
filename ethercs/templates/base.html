@@ -34,24 +34,25 @@
       {% endif %}
       <a href="{{ url_for('listings.cart') }}" class="push">Cart{% if session.get('cart') %} ({{ session['cart']|length }}){% endif %}</a>
       {% if user %}
-        <a href="{{ url_for('support.notifications') }}">Alerts{% if unread|default(0) %} <span class="badge badge-good">{{ unread }}</span>{% endif %}</a>
+        <a href="{{ url_for('support.notifications') }}">Alerts{% if unread|default(0) %} <span class="badge">{{ unread }}</span>{% endif %}</a>
         {% if staff %}<a href="{{ url_for('support.admin') }}">Staff</a>{% endif %}
         <a href="{{ url_for('auth.settings') }}"><img src="{{ user.avatar }}" alt="" class="avatar"> Settings</a>
         <a href="{{ url_for('auth.logout') }}">Log out</a>
       {% else %}
-        <a href="{{ url_for('auth.login') }}" class="btn btn-primary">Sign in with Steam</a>
+        <a href="{{ url_for('auth.login') }}" class="btn">Sign in with Steam</a>
       {% endif %}
     </div>
   </nav>
 </header>
 
 <main id="main">
+  <div id="errors" role="alert"></div>
   {% for message in get_flashed_messages() %}<div class="notice" role="status">{{ message }}</div>{% endfor %}
   <noscript><div class="notice notice-warn">Buying and trading need JavaScript.</div></noscript>
   {% block content %}{% endblock %}
 </main>
 <footer>EtherCS is not affiliated with Valve or Steam. Payments are simulated: no real money moves yet.</footer>
-<div class="toasts" role="alert" aria-live="assertive"></div>
+<div class="toasts" role="status"></div>
 {% block scripts %}{% endblock %}
 </body>
 </html>
