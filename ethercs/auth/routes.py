@@ -14,6 +14,8 @@ from ethercs.auth.queries import (
 )
 from ethercs.crypto import decrypt, encrypt
 from ethercs.errors import fail
+from ethercs.models import naive_now
+from ethercs.notifications import notify
 from ethercs.steam.client import fetch_steam_info
 from ethercs.steam.inventory import validate_trade_url
 
@@ -91,5 +93,11 @@ def save_user_settings():
     else:
         value = None if value == '' else value
 
+    if setting == "wallet_address":
+        user = get_user_by_user_id(user_id)
+        if value and value != user.wallet_address:
+            user.wallet_changed_at = naive_now()
+            notify(user_id, "Your payout wallet was changed. Payouts wait 72 hours. Not you? Open a case",
+                   "/settings")
     success = update_user_settings(user_id, setting, value)
     return jsonify({"message": "Success" if success else "Failed."}), 200 if success else 500

@@ -17,6 +17,7 @@ from ethercs.orders import machine as m
 from ethercs.orders.offers import read_offer, read_trade
 from ethercs.steam.client import fetch_inventory
 from ethercs.steam.items import differs
+from ethercs.support import cases, standing
 
 PAYMENT_WINDOW = timedelta(minutes=15)
 DELIVERY_WINDOW = timedelta(hours=12)  # from payment
@@ -24,6 +25,7 @@ TRADE_PROTECTION = timedelta(days=7)  # Steam's reversal window: the buyer canno
 PROTECTION_PERIOD = timedelta(days=8)  # plus a day of margin before the seller is paid
 UNVERIFIABLE_GRACE = timedelta(days=3)  # how long Steam may stay silent before a person decides
 FREEZE_LIMIT = timedelta(days=30)
+NEW_WALLET_DELAY = timedelta(hours=72)
 PROBLEMS = {"not_received": "the item never arrived", "reverted": "the trade was reversed"}
 
 
@@ -92,6 +94,11 @@ def _settle(order_id, from_status, move, note):
     if not m.transition(order_id, from_status, to_status, "payment", note):
         db.session.rollback()
         return False
+    if from_status == m.FROZEN:
+        cases.close_for(order_id, move, note)
+    if to_status == m.REFUNDED and from_status in (m.FUNDED, m.SELLER_ACCEPTED):
+        db.session.flush()
+        standing.on_undelivered(order.seller_id)
     if to_status == m.RELEASED:
         listing = get_listing_by_id(order.listing_id)
         db.session.add(Sale(order_id=order_id, asset_id=listing.asset_id, price=order.amount,
@@ -273,6 +280,8 @@ def freeze(order_id, reason, actor="arbiter"):
     if not m.transition(order_id, order.status, m.FROZEN, actor, reason, frozen_at=naive_now()):
         db.session.rollback()
         return False
+    if actor == "system":  # someone has to look; staff and the command line record their own reason
+        cases.open_case(order_id, reason)
     db.session.commit()
     return True
 
@@ -324,6 +333,9 @@ def advance(order_id, at=None):
         if overdue < timedelta(0):
             return
         if verdict == "confirmed":
+            seller = get_user_by_user_id(order.seller_id)
+            if seller.wallet_changed_at and at - seller.wallet_changed_at < NEW_WALLET_DELAY:
+                return  # gives a hijacked account's owner time to notice before money goes to a new wallet
             _settle(order_id, m.IN_PROTECTION, "release", "Protection period passed")
         elif verdict == "mismatch" or overdue >= UNVERIFIABLE_GRACE:
             freeze(order_id, "Delivery could not be confirmed again", "system")

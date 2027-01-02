@@ -13,7 +13,7 @@ Order: 1, 2, 3, 6, 7, 8, 9, 10, 11. Steps 4, 5 and 12 wait for your go-ahead.
 | 8. Item data | Built; needs 100 real items compared with the game | `step-8-item-data` |
 | 9. Design and every page | Built; the 30-second test needs a person | `step-9-design` |
 | 10. Trading tools | Done with simulated payments | `step-10-trading-tools` |
-| 11. Trust and support | Next | – |
+| 11. Trust and support | Done with simulated payments | `step-11-trust-support` |
 
 Each step's branch is pushed to `origin` when the step ends (asked on 31 December 2026). Nothing is merged. Each step's branch starts from the previous step's branch.
 
@@ -174,6 +174,19 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 **Tests:** 99 passed. "Done when" (same order states, one way of moving money) is met.
 
 **For Step 5:** on chain, an offer becomes a signed USDC authorisation, and held auction bids need their own contract support, which the plan's contract does not have yet.
+
+## Step 11: trust and support (31 December 2026)
+
+**Changed**
+- Notifications on the site, and by email or Discord once a user sets them (sent by the worker).
+- Strikes for paid orders not accepted or sent in 90 days: warning, then 3 listings at most, then selling closes.
+- Cases: opening one freezes the order, collects the evidence and gives staff 72 hours. Staff can only pay that order's seller or refund its buyer, must give a reason, and cannot decide their own order.
+- Staff panel with support and admin roles and an append-only action log.
+- Scam protection: official address and warnings in Settings and on orders; payouts wait 72 hours after a wallet change.
+
+**Tests:** 111 passed, including a dispute from complaint to decision through the site only ("Done when" is met). Migration up and down on MySQL is clean. Screenshots of the new pages are in `docs/screenshots/`.
+
+**Needs you:** an SMTP account for email (`SMTP_*` in `.env`); a real Discord webhook to try; decide who has staff roles; confirm the 72-hour decision time and the strike limits (1, 2, 3).
 
 ## Questions for you
 

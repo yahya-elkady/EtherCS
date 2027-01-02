@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status_badge %}
+{% from "_macros.html" import status_badge, csrf %}
 {% block title %}EtherCS | Order #{{ order.order_id }}{% endblock %}
 {% block content %}
 <h1>Order #{{ order.order_id }}</h1>
@@ -15,6 +15,23 @@
       <p>{{ status_badge(order.status, order.status_label) }}</p>
       {% if deadline %}<p class="small muted">{{ deadline[1] }} after <time datetime="{{ deadline[0].isoformat() }}Z">{{ deadline[0].strftime('%d %b %H:%M') }} UTC</time>.</p>{% endif %}
       <div class="row">{% include "_order_actions.html" %}</div>
+    </div>
+    <div class="panel">
+      <h2>Problem with this order?</h2>
+      <p class="small muted">Send items only to the buyer shown here, from this page or the extension. Anyone messaging you as "EtherCS support" with a different account is a scammer.</p>
+      {% if case %}
+        <p>Case {{ case.id }} is {{ case.status }}.{% if case.status == 'open' %} Decision due by {{ case.due_at.strftime('%d %b %H:%M') }} UTC.{% else %} {{ case.decision }}: {{ case.decision_reason }}{% endif %}</p>
+        {% if case.status == 'open' %}
+          <form class="row" method="post" action="{{ url_for('support.case_note', case_id=case.id) }}">{{ csrf() }}<input name="text" aria-label="Add to your case" placeholder="Add information" required><button class="btn">Send</button></form>
+        {% endif %}
+      {% elif order.status in ("Funded", "SellerAccepted", "OfferSent", "InProtection") %}
+        <form class="row" method="post" action="{{ url_for('support.open_case', order_id=order.order_id) }}" data-confirm="Open a case? The order is frozen until it is decided.">
+          {{ csrf() }}<input name="reason" minlength="10" maxlength="500" aria-label="What went wrong" placeholder="What went wrong?" required>
+          <button class="btn btn-danger" type="submit">Open a case</button>
+        </form>
+      {% else %}
+        <p class="small muted">A case can be opened while money is held.</p>
+      {% endif %}
     </div>
     <div class="panel">
       <h2>Money</h2>

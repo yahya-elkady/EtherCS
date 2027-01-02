@@ -34,6 +34,8 @@
       {% endif %}
       <a href="{{ url_for('listings.cart') }}" class="push">Cart{% if session.get('cart') %} ({{ session['cart']|length }}){% endif %}</a>
       {% if user %}
+        <a href="{{ url_for('support.notifications') }}">Alerts{% if unread|default(0) %} <span class="badge badge-good">{{ unread }}</span>{% endif %}</a>
+        {% if staff %}<a href="{{ url_for('support.admin') }}">Staff</a>{% endif %}
         <a href="{{ url_for('auth.settings') }}"><img src="{{ user.avatar }}" alt="" class="avatar"> Settings</a>
         <a href="{{ url_for('auth.logout') }}">Log out</a>
       {% else %}

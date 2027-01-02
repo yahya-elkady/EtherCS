@@ -87,3 +87,12 @@ After changing `ethercs/models.py`, add a migration with `flask --app app db mig
 ## Browser extension
 
 The extension lives in its own repository. Set `EXTENSION_ID` if yours differs from the unpacked development ID. Sellers without it can send the offer by hand from My Sales.
+
+## Staff and alerts
+
+Give a user a staff role with `flask --app app make-staff <user-id> admin` (or `support`, or `none`).
+The panel is at `/admin`. Support staff can freeze orders and decide cases; only admins can ban,
+clear strikes and set roles. Every staff action is logged.
+
+Email alerts need `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` in `.env`.
+Leave `SMTP_HOST` empty to turn email off. Discord alerts need no setting here.

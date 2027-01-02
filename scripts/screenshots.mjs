@@ -14,7 +14,9 @@ const PAGES = [
     ["sell", "/inventory/", SELLER], ["my-listings", "/my-listings/", SELLER], ["sales", "/my-sales", SELLER],
     ["purchases", "/my-purchases", BUYER], ["order-seller", "/orders/4", SELLER],
     ["order-buyer", "/orders/2", BUYER], ["watchlist", "/watchlist", BUYER], ["settings", "/settings", SELLER],
-    ["offers", "/trading", SELLER], ["shop", "/shop/1", NOBODY],
+    ["offers", "/trading", SELLER], ["notifications", "/notifications", SELLER],
+    ["staff", "/admin", SELLER], ["staff-case", "/admin/cases/1", SELLER], ["staff-user", "/admin/users/2", SELLER],
+    ["shop", "/shop/1", NOBODY],
 ];
 
 const browser = await openBrowser();
@@ -32,10 +34,12 @@ try {
             await browser.goto(BASE + path);
             const ms = Date.now() - started;
             const check = await browser.evaluate(`({
+                heading: document.querySelector("h1, h2")?.textContent.trim(),
                 overflow: document.documentElement.scrollWidth - window.innerWidth,
                 unlabelled: [...document.querySelectorAll("input:not([type=hidden]), select")]
                     .filter((e) => !e.labels.length && !e.ariaLabel).length,
             })`);
+            if (name !== "error" && check.heading === "Not found") failures.push(`${name} ${device}: not found`);
             if (check.overflow > 0) failures.push(`${name} ${device}: scrolls sideways by ${check.overflow}px`);
             if (check.unlabelled) failures.push(`${name} ${device}: ${check.unlabelled} unlabelled controls`);
             if (ms > 2000) failures.push(`${name} ${device}: took ${ms} ms`);
