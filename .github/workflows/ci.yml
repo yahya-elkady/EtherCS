@@ -41,3 +41,15 @@ jobs:
         run: |
           flask --app app db upgrade
           flask --app app db check
+
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: sh install.sh
+      - run: forge fmt --check
+      - run: forge test
