@@ -96,3 +96,7 @@ clear strikes and set roles. Every staff action is logged.
 
 Email alerts need `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` in `.env`.
 Leave `SMTP_HOST` empty to turn email off. Discord alerts need no setting here.
+
+## Deploying
+
+See [DEPLOY.md](DEPLOY.md) and what still blocks a launch in [SHIP_CHECKLIST.md](SHIP_CHECKLIST.md).

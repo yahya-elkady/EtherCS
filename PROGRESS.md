@@ -188,6 +188,14 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 
 **Needs you:** an SMTP account for email (`SMTP_*` in `.env`); a real Discord webhook to try; decide who has staff roles; confirm the 72-hour decision time and the strike limits (1, 2, 3).
 
+## Final check (31 December 2026), branch `final-check`
+
+**Changed**
+- `docker-compose.prod.yml` with Caddy (HTTPS), daily backups, health check, security headers, optional Sentry (`sentry-sdk` added to requirements).
+- `DEPLOY.md`, `SHIP_CHECKLIST.md`, and `scripts/e2e.mjs`.
+
+**Tests:** 114 passed. The production stack ran locally over HTTPS: health 200, http redirected, signed-out same-site POST 401, cross-site POST 403; a backup was made and restored; then the test containers and volumes were removed. The browser test took one sale from sign-in to complete (screenshots `docs/screenshots/flow-*.jpg`). Nothing was deployed.
+
 ## Questions for you
 
 1. **Steam API key setting.** Step 1 says to delete it because nothing used it. The server now uses it to verify offers, so I kept it. My suggestion: delete it in Step 6, when the extension-based check replaces it. Is that all right, or should it go now (sales then cannot settle until Step 6)?

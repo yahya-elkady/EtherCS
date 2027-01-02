@@ -132,6 +132,12 @@ def build():
         session["user_id"], session["steam_id"] = uid, str(STEAM_ID[uid])
         return redirect("/")
 
+    @app.route("/demo-advance/<int:order_id>/<int:days>")
+    def demo_advance(order_id, days):
+        """Runs an order's deadlines as if this many days had passed."""
+        service.advance(order_id, at=naive_now() + timedelta(days=days))
+        return service.get_order(order_id).status
+
     _pretend_steam()
     return app
 

@@ -4,11 +4,13 @@ from urllib.parse import urlencode
 
 from flask import Flask, session
 from flask_migrate import Migrate
+from sqlalchemy import text
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-from ethercs import cache, config
+from ethercs import cache, config, monitoring
 from ethercs.errors import register_error_pages
 from ethercs.models import db
-from ethercs.security import csrf_token, protect_request
+from ethercs.security import csrf_token, protect_request, security_headers
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 migrate = Migrate()
@@ -46,12 +48,23 @@ def create_app(environment=None, overrides=None):
     app.config.update(overrides or {})
     _set_up_logging(app.config["LOG_FILE"])
 
+    monitoring.init(app.config["SENTRY_DSN"], app.config["APP_ENV"])
+    if app.config["TRUST_PROXY"]:
+        # Without this the site sees http from the proxy and refuses every form
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+    @app.get("/healthz")
+    def healthz():
+        db.session.execute(text("SELECT 1"))
+        return {"ok": True}
+
     db.init_app(app)
     migrate.init_app(app, db, directory=os.path.join(ROOT, "migrations"),
                      include_object=_include_in_migrations)
     cache.init_app(app)
 
     app.add_template_filter(lambda filters: urlencode(filters, doseq=True), "urlencode_lists")
+
     def for_the_nav():
         user_id = session.get("user_id")
         if not user_id:
@@ -61,6 +74,7 @@ def create_app(environment=None, overrides=None):
 
     app.context_processor(for_the_nav)
     app.before_request(protect_request)
+    app.after_request(security_headers)
     app.jinja_env.globals["csrf_token"] = csrf_token  # also inside imported macros
 
     for blueprint in (auth, listings, orders, trading, support, admin):

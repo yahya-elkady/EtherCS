@@ -39,3 +39,6 @@ Thumbs.db
 
 # Ignore notes
 notes/
+
+# Database backups
+backups

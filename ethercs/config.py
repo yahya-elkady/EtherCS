@@ -38,6 +38,9 @@ def load(environment=None):
         "SQLALCHEMY_DATABASE_URI": os.getenv("DB_URI"),
         "SQLALCHEMY_TRACK_MODIFICATIONS": False,
         "REDIS_URL": os.getenv("REDIS_URL"),
+        # Set only behind a reverse proxy that overwrites the X-Forwarded headers
+        "TRUST_PROXY": os.getenv("TRUST_PROXY") == "1",
+        "SENTRY_DSN": os.getenv("SENTRY_DSN"),
 
         "SESSION_COOKIE_SAMESITE": "Lax",
         "SESSION_COOKIE_HTTPONLY": True,
