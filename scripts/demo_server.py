@@ -27,8 +27,9 @@ from flask import redirect, session  # noqa: E402
 
 from ethercs import create_app  # noqa: E402
 from ethercs.crypto import encrypt  # noqa: E402
-from ethercs.models import Asset, Listing, Sale, User, Watch, db, naive_now  # noqa: E402
+from ethercs.models import Asset, BuyOrder, Listing, Sale, SavedSearch, User, Watch, db, naive_now  # noqa: E402
 from ethercs.orders import machine, offers, service  # noqa: E402
+from ethercs.trading import auctions, bargains  # noqa: E402
 
 SELLER, BUYER = 1, 2
 STEAM_ID = {SELLER: 76561197960265729, BUYER: 76561197960265730}
@@ -108,7 +109,12 @@ def build():
             db.session.add(Sale(order_id=order_id, asset_id=redline, price=Decimal(price), float_value=0.17,
                                 sold_at=naive_now() - timedelta(days=days)))
         db.session.add(Watch(user_id=BUYER, asset_id=redline, max_price=Decimal("15.00")))
+        db.session.add(BuyOrder(user_id=SELLER, asset_id=redline, max_price=Decimal("12.00"), float_max=0.2))
+        db.session.add(SavedSearch(user_id=SELLER, name="Low float AKs", query_string="q=ak&float_max=0.18"))
         db.session.commit()
+        bargains.make(2, BUYER, Decimal("16.00"))
+        auctions.start(6, SELLER, 72)
+        auctions.bid(6, BUYER, Decimal("125.00"))
 
     @app.route("/demo-login/<int:uid>")
     def demo_login(uid):

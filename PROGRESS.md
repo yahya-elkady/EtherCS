@@ -12,7 +12,8 @@ Order: 1, 2, 3, 6, 7, 8, 9, 10, 11. Steps 4, 5 and 12 wait for your go-ahead.
 | 7. Extension and seller flow | Built; needs a browser test with real accounts and store releases | `step-7-rebuild` (both repos) |
 | 8. Item data | Built; needs 100 real items compared with the game | `step-8-item-data` |
 | 9. Design and every page | Built; the 30-second test needs a person | `step-9-design` |
-| 10, 11 | Not started | – |
+| 10. Trading tools | Done with simulated payments | `step-10-trading-tools` |
+| 11. Trust and support | Next | – |
 
 Each step's branch is pushed to `origin` when the step ends (asked on 31 December 2026). Nothing is merged. Each step's branch starts from the previous step's branch.
 
@@ -163,6 +164,16 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 - Time someone finding a 0.15–0.18 AK-47 Redline on a phone.
 - Check the pages with your own inventory and real item images.
 - Screen reader testing.
+
+## Step 10: trading tools (31 December 2026)
+
+**Changed**
+- Price offers (24 hours, nothing paid until accepted), buy orders, watch alerts and saved searches, seller shop, bulk price changes, a read-only API with keys, and auctions.
+- Every sale still becomes an ordinary order, and money only moves through the one payment interface. Auction bids are held while leading and returned when outbid; a bid in the last 5 minutes extends the auction.
+
+**Tests:** 99 passed. "Done when" (same order states, one way of moving money) is met.
+
+**For Step 5:** on chain, an offer becomes a signed USDC authorisation, and held auction bids need their own contract support, which the plan's contract does not have yet.
 
 ## Questions for you
 

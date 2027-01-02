@@ -31,21 +31,26 @@ def get_order(order_id):
     return db.session.get(Order, order_id, populate_existing=True)
 
 
-def place_order(listing_id, buyer_id):
-    """Reserves the listing and asks for payment. Returns ('ok'|'unpaid'|'unavailable', order id)."""
+def place_order(listing_id, buyer_id, amount=None, reference=None):
+    """
+    Reserves the listing and asks for payment. Returns ('ok'|'unpaid'|'unavailable', order id).
+    `amount` is an agreed price other than the asking price. `reference` is a payment already
+    held, for an auction's winning bid, the only way an auction listing is sold.
+    """
     # The conditional update lets only one of two simultaneous buyers succeed
-    locked = (Listing
-              .query
-              .filter(Listing.id == listing_id, Listing.status == "Active", Listing.seller_id != buyer_id)
-              .update({"status": "Locked"}))
-    if locked != 1:
+    query = Listing.query.filter(Listing.id == listing_id, Listing.status == "Active", Listing.seller_id != buyer_id)
+    if reference is None:
+        query = query.filter(Listing.auction_ends_at.is_(None))
+    if query.update({"status": "Locked"}) != 1:
         db.session.rollback()
         return "unavailable", None
 
     listing = get_listing_by_id(listing_id)
-    order = Order(buyer_id=buyer_id, seller_id=listing.seller_id, listing_id=listing_id, amount=listing.price,
+    listing.auction_ends_at = None  # if this sale fails it returns at a fixed price
+    amount = listing.price if amount is None else amount
+    order = Order(buyer_id=buyer_id, seller_id=listing.seller_id, listing_id=listing_id, amount=amount,
                   fee_bps=current_app.config["FEE_BPS"],
-                  payment_reference=payments.start(buyer_id, listing.seller_id, listing.price))
+                  payment_reference=reference or payments.start(buyer_id, listing.seller_id, amount))
     db.session.add(order)
     db.session.flush()
     m.log_event(order.id, None, m.AWAITING_PAYMENT, "buyer")
@@ -53,6 +58,14 @@ def place_order(listing_id, buyer_id):
 
     order_id = order.id
     return ("ok" if check_payment(order_id) else "unpaid"), order_id
+
+
+def abandon(order_id, reason):
+    """Gives up on an order nobody has paid for, and relists the item."""
+    if m.transition(order_id, m.AWAITING_PAYMENT, m.EXPIRED, "system", reason):
+        db.session.commit()
+    else:
+        db.session.rollback()
 
 
 def check_payment(order_id):

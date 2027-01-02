@@ -1,5 +1,6 @@
 import logging
 import os
+from urllib.parse import urlencode
 
 from flask import Flask
 from flask_migrate import Migrate
@@ -35,6 +36,7 @@ def create_app(environment=None, overrides=None):
     from ethercs.commands import register_commands
     from ethercs.listings.routes import bp as listings
     from ethercs.orders.routes import bp as orders
+    from ethercs.trading.routes import bp as trading
 
     app = Flask(__name__)
     app.config.update(config.load(environment))
@@ -46,10 +48,11 @@ def create_app(environment=None, overrides=None):
                      include_object=_include_in_migrations)
     cache.init_app(app)
 
+    app.add_template_filter(lambda filters: urlencode(filters, doseq=True), "urlencode_lists")
     app.before_request(protect_request)
     app.jinja_env.globals["csrf_token"] = csrf_token  # also inside imported macros
 
-    for blueprint in (auth, listings, orders, admin):
+    for blueprint in (auth, listings, orders, trading, admin):
         app.register_blueprint(blueprint)
     register_commands(app)
     register_error_pages(app)

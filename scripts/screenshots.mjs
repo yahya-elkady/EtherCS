@@ -14,6 +14,7 @@ const PAGES = [
     ["sell", "/inventory/", SELLER], ["my-listings", "/my-listings/", SELLER], ["sales", "/my-sales", SELLER],
     ["purchases", "/my-purchases", BUYER], ["order-seller", "/orders/4", SELLER],
     ["order-buyer", "/orders/2", BUYER], ["watchlist", "/watchlist", BUYER], ["settings", "/settings", SELLER],
+    ["offers", "/trading", SELLER], ["shop", "/shop/1", NOBODY],
 ];
 
 const browser = await openBrowser();

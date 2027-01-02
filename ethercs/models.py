@@ -54,6 +54,9 @@ class Listing(db.Model):
     stickers = db.Column(db.JSON, nullable=True)  # [{name, id, slot, wear}]
     charms = db.Column(db.JSON, nullable=True)
 
+    # Set while the listing is an auction; price is then the starting bid
+    auction_ends_at = db.Column(db.DateTime, nullable=True, index=True)
+
     status = db.Column(Enum(
         'Active', 'Inactive', 'Locked',
         'Sold', 'Removed', name='status'),
@@ -158,6 +161,61 @@ class Sale(db.Model):
     paint_seed = db.Column(db.Integer, nullable=True)
     sold_at = db.Column(db.DateTime, default=naive_now, nullable=False, index=True)
 
+class Bargain(db.Model):
+    """A price offer. No money is held until the seller accepts."""
+    __tablename__ = "bargains"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey('listings.id'), nullable=False, index=True)
+    buyer_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    amount = db.Column(db.Numeric(10, 2), nullable=False)
+    status = db.Column(Enum('open', 'accepted', 'declined', 'withdrawn', 'expired', name='bargain_status'),
+                       default='open', nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+
+class BuyOrder(db.Model):
+    __tablename__ = "buy_orders"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    asset_id = db.Column(db.Integer, db.ForeignKey('assets.id'), nullable=False, index=True)
+    max_price = db.Column(db.Numeric(10, 2), nullable=False)
+    float_min = db.Column(db.Double, nullable=True)
+    float_max = db.Column(db.Double, nullable=True)
+    status = db.Column(Enum('active', 'filled', 'paused', 'cancelled', name='buy_order_status'),
+                       default='active', nullable=False)
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+
+class Bid(db.Model):
+    __tablename__ = "bids"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey('listings.id'), nullable=False, index=True)
+    bidder_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    amount = db.Column(db.Numeric(10, 2), nullable=False)
+    payment_reference = db.Column(db.String(66), nullable=False)  # held while leading
+    state = db.Column(Enum('leading', 'refunded', 'won', name='bid_state'), default='leading', nullable=False)
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+
+class SavedSearch(db.Model):
+    __tablename__ = "saved_searches"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    name = db.Column(db.String(60), nullable=False)
+    query_string = db.Column(db.String(500), nullable=False)
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+
+class ApiKey(db.Model):
+    __tablename__ = "api_keys"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    key_hash = db.Column(db.String(64), nullable=False, unique=True)  # the key itself is not stored
+    prefix = db.Column(db.String(8), nullable=False)
+    created_at = db.Column(db.DateTime, default=naive_now, nullable=False)
+
 class Watch(db.Model):
     __tablename__ = "watches"
     __table_args__ = (db.UniqueConstraint("user_id", "asset_id"),)
@@ -176,6 +234,7 @@ class Notification(db.Model):
 
     message = db.Column(db.Text, nullable=False)
     is_read = db.Column(db.Boolean, default=False, nullable=False)
+    link = db.Column(db.String(255), nullable=True)  # a page on this site
 
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 

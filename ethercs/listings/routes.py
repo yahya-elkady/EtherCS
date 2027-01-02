@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from flask import (
     Blueprint,
     abort,
@@ -24,10 +26,11 @@ from ethercs.listings.queries import (
     remove_listing,
     update_listing_price,
 )
-from ethercs.models import Listing, Watch, db
+from ethercs.models import Bid, Listing, Watch, db
 from ethercs.orders.queries import escrow_totals, seller_gets, seller_record
 from ethercs.steam.client import fetch_inventory
 from ethercs.steam.inventory import parse_and_sort_inventory
+from ethercs.trading import alerts, auctions
 
 bp = Blueprint('listings', __name__)
 
@@ -106,8 +109,8 @@ def list_item():
         ready.append((asset.id, int(assetid), prices[assetid], item))
 
     for asset_id, assetid, price, item in ready:
-        insert_listing(seller_id, asset_id, assetid, price, item['icon_url'], item['inspect_link'],
-                       item['details'])
+        alerts.on_listed(insert_listing(seller_id, asset_id, assetid, price, item['icon_url'],
+                                        item['inspect_link'], item['details']))
     flash(f"Listed {len(ready)} item{'s' if len(ready) != 1 else ''}")
     return redirect(url_for("listings.inventory"))
 
@@ -143,6 +146,7 @@ def my_listings_edit():
         return fail(*error)
     if not update_listing_price(listing_id, session.get('user_id'), new_price):
         return fail("Listing can no longer be edited", 409)
+    alerts.on_listed(listing_id)
     return redirect(url_for('listings.my_listings'))
 
 
@@ -158,6 +162,28 @@ def my_listings_delete():
         return fail(*error)
     if not remove_listing(listing_id, session.get('user_id')):
         return fail("Listing can no longer be deleted", 409)
+    return redirect(url_for('listings.my_listings'))
+
+
+@bp.route("/my-listings/bulk", methods=['POST'])
+@login_required
+def my_listings_bulk():
+    """Moves the price of every ticked listing by a percentage."""
+    percent = request.form.get('percent', type=int)
+    ids = request.form.getlist('listing_id', type=int)[:100]
+    if not ids or percent is None or not -90 <= percent <= 500:
+        return fail("Tick some listings and give a change from -90 to 500 percent", 400)
+
+    changed = 0
+    for listing_id in ids:
+        listing = get_listing_by_id(listing_id)
+        if not listing or listing.seller_id != session['user_id']:
+            return fail("This is not your listing", 403)
+        price = parse_price(str((listing.price * (100 + percent) / 100).quantize(Decimal("0.01"))))
+        if price and update_listing_price(listing_id, session['user_id'], price):
+            changed += 1
+            alerts.on_listed(listing_id)
+    flash(f"Changed {changed} price{'s' if changed != 1 else ''}")
     return redirect(url_for('listings.my_listings'))
 
 
@@ -197,6 +223,8 @@ def listing_page(listing_id):
     return render_template('listing.html', user=current_user(), listing=listing, seller=seller,
                            record=seller_record(seller.id), sales=sales, chart=search.chart(sales),
                            similar=search.similar_listings(listing), watch=watch,
+                           bids=Bid.query.filter_by(listing_id=listing.id).order_by(Bid.id.desc()).limit(5).all(),
+                           minimum_bid=auctions.minimum_bid(listing) if listing.auction_ends_at else None,
                            in_cart=listing.id in session.get("cart", []),
                            receives=seller_gets(listing.price, current_app.config["FEE_BPS"]))
 

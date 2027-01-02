@@ -4,7 +4,13 @@
 {% block content %}
 <h1>My listings</h1>
 {% if listings %}
-  <ul class="list">
+  <form class="panel row" id="bulk" method="post" action="{{ url_for('listings.my_listings_bulk') }}" data-confirm="Change the price of every ticked listing?">
+    {{ csrf() }}
+    <span>Ticked listings:</span>
+    <input type="number" name="percent" min="-90" max="500" step="1" placeholder="e.g. -5" aria-label="Price change in percent" required>
+    <button class="btn" type="submit">Change price by %</button>
+  </form>
+  <ul class="list" style="margin-top: 12px">
     {% for listing in listings %}
       <li class="line">
         <span class="well"><img src="{{ listing.icon_url }}" alt=""></span>
@@ -12,13 +18,24 @@
           <a href="{{ url_for('listings.listing_page', listing_id=listing.id) }}">{{ listing.market_name }}</a><br>
           {% if listing.float_value is not none %}<span class="small muted num">{{ '%.4f'|format(listing.float_value) }}</span><br>{% endif %}
           <span class="price">${{ listing.price }}</span>
+          {% if listing.auction_ends_at %}<span class="badge badge-warn">Auction until {{ listing.auction_ends_at.strftime('%d %b %H:%M') }} UTC</span>
+          {% else %}<label class="check small"><input type="checkbox" name="listing_id" value="{{ listing.id }}" form="bulk" aria-label="Tick {{ listing.market_name }}">Tick</label>{% endif %}
         </div>
         <div class="actions">
+          {% if not listing.auction_ends_at %}
           <form class="row" method="post" action="{{ url_for('listings.my_listings_edit') }}">
             {{ csrf() }}<input type="hidden" name="listing_id" value="{{ listing.id }}">
             <input type="number" name="new_price" step="0.01" min="0.01" max="99999999.99" aria-label="New price for {{ listing.market_name }}" placeholder="New price" required>
             <button class="btn" type="submit">Change price</button>
           </form>
+          {% endif %}
+          {% if not listing.auction_ends_at %}
+          <form class="row" method="post" action="{{ url_for('trading.start_auction') }}" data-confirm="Auction it? You cannot withdraw once someone bids.">
+            {{ csrf() }}<input type="hidden" name="listing_id" value="{{ listing.id }}">
+            <select name="hours" aria-label="Auction length"><option value="24">1 day</option><option value="72">3 days</option><option value="168">7 days</option></select>
+            <button class="btn" type="submit">Auction</button>
+          </form>
+          {% endif %}
           <form method="post" action="{{ url_for('listings.my_listings_delete') }}" data-confirm="Take this item off the market?">
             {{ csrf() }}<input type="hidden" name="listing_id" value="{{ listing.id }}">
             <button class="btn btn-danger" type="submit">Remove</button>

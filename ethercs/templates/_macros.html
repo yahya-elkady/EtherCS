@@ -19,7 +19,7 @@
     <a class="title" href="{{ url_for('listings.listing_page', listing_id=listing.id) }}">{{ listing.asset.name }}</a>
     {{ wear_line(listing) }}
     {{ float_bar(listing.float_value) }}
-    <span class="foot price">${{ listing.price }}</span>
+    <span class="foot price">${{ listing.price }}{% if listing.auction_ends_at %} <span class="badge badge-warn">Auction</span>{% endif %}</span>
   </div>
 </li>
 {% endmacro %}

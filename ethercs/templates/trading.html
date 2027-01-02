@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty_state, csrf %}
+{% block title %}EtherCS | Offers and orders{% endblock %}
+{% block content %}
+<h1>Offers and orders</h1>
+{% if not (sent or received or buy_orders or searches) %}
+  {{ empty_state("Nothing here yet", "Make an offer on a listing, place a buy order on an item, or save a market search.", url_for('listings.market'), "Browse the market") }}
+{% endif %}
+
+{% if received %}
+  <h2>Offers for your items</h2>
+  <ul class="list">
+    {% for offer, listing in received %}
+      <li class="line"><span class="well"><img src="{{ listing.icon_url }}" alt=""></span>
+        <div><a href="{{ url_for('listings.listing_page', listing_id=listing.id) }}">{{ listing.asset.name }}</a><br>
+          <span class="price">${{ offer.amount }}</span> <span class="small muted">asking ${{ listing.price }}</span></div>
+        <div class="actions">
+          <form method="post" action="{{ url_for('trading.answer_offer', offer_id=offer.id, action='accept') }}" data-confirm="Sell for ${{ offer.amount }}?">{{ csrf() }}<button class="btn btn-primary">Accept</button></form>
+          <form method="post" action="{{ url_for('trading.answer_offer', offer_id=offer.id, action='decline') }}">{{ csrf() }}<button class="btn">Decline</button></form>
+        </div></li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+{% if sent %}
+  <h2>Your offers</h2>
+  <ul class="list">
+    {% for offer, listing in sent %}
+      <li class="line"><span class="well"><img src="{{ listing.icon_url }}" alt=""></span>
+        <div><a href="{{ url_for('listings.listing_page', listing_id=listing.id) }}">{{ listing.asset.name }}</a><br>
+          <span class="price">${{ offer.amount }}</span> <span class="badge">{{ offer.status }}</span></div>
+        <div class="actions">{% if offer.status == 'open' %}<form method="post" action="{{ url_for('trading.answer_offer', offer_id=offer.id, action='withdraw') }}">{{ csrf() }}<button class="btn">Withdraw</button></form>{% endif %}</div></li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+{% if buy_orders %}
+  <h2>Buy orders</h2>
+  <ul class="list">
+    {% for order, asset in buy_orders %}
+      <li class="line"><span class="well"><img src="{{ asset.icon_url }}" alt=""></span>
+        <div><a href="{{ url_for('listings.market_item', asset_id=asset.id) }}">{{ asset.name }}</a><br>
+          <span class="num">up to ${{ order.max_price }}</span>
+          {% if order.float_min is not none or order.float_max is not none %}<span class="small muted">float {{ order.float_min or 0 }}–{{ order.float_max if order.float_max is not none else 1 }}</span>{% endif %}
+          <span class="badge {{ 'badge-good' if order.status == 'filled' else 'badge-warn' if order.status == 'paused' }}">{{ order.status }}</span></div>
+        <div class="actions">{% if order.status != 'filled' %}<form method="post" action="{{ url_for('trading.cancel_buy_order', order_id=order.id) }}">{{ csrf() }}<button class="btn">Cancel</button></form>{% endif %}</div></li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+{% if searches %}
+  <h2>Saved searches</h2>
+  <ul class="list">
+    {% for saved in searches %}
+      <li class="panel row between"><a href="{{ url_for('listings.market') }}?{{ saved.query_string }}">{{ saved.name }}</a>
+        <form method="post" action="{{ url_for('trading.delete_search', search_id=saved.id) }}">{{ csrf() }}<button class="btn btn-quiet">Delete</button></form></li>
+    {% endfor %}
+  </ul>
+{% endif %}
+{% endblock %}
