@@ -4,8 +4,11 @@ Nothing here is deployed. Tests pass and one sale works end to end with a preten
 simulated money. That is not the same as working with real Steam and real money.
 
 ## Blockers
-- [ ] **No real payments.** The escrow contract (Step 4) and wallet checkout (Step 5) are not
-      connected. Production refuses purchases on purpose.
+- [ ] **No real payments.** Wallet checkout works against a local test chain only. It has not run on
+      Amoy, and mainnet is refused in code. Production refuses purchases.
+- [ ] **Server keys** are read from the environment. Mainnet needs a key management service.
+- [ ] **Buyer's wallet:** only browser wallets. No WalletConnect or embedded wallet yet (both need
+      third-party accounts).
 - [ ] **The contract has not been audited**, and auctions need support the plan's contract lacks.
 - [ ] **Legal (Step 12).** Money-handling licences, identity and sanctions checks, terms, privacy
       policy, age limit, tax records, and Valve's terms on third-party trading. Needs a lawyer.

@@ -1,5 +1,3 @@
-import re
-
 from flask import Blueprint, jsonify, redirect, render_template, request, session, url_for
 
 from ethercs.auth.decorators import login_required
@@ -14,8 +12,6 @@ from ethercs.auth.queries import (
 )
 from ethercs.crypto import decrypt, encrypt
 from ethercs.errors import fail
-from ethercs.models import naive_now
-from ethercs.notifications import notify
 from ethercs.steam.client import fetch_steam_info
 from ethercs.steam.inventory import validate_trade_url
 
@@ -79,25 +75,12 @@ def save_user_settings():
 
     user_id = session.get("user_id")
 
-    valid_settings = {"steam_api_key", "trade_link", "wallet_address"}
+    valid_settings = {"steam_api_key", "trade_link"}
     if setting not in valid_settings:
         return jsonify({"message": "Invalid setting"}), 400
 
     if value and setting == "trade_link" and not validate_trade_url(value, session.get("steam_id"))[0]:
         return jsonify({"message": "That is not your Steam trade link"}), 400
-    if value and setting == "wallet_address" and not re.fullmatch(r"0x[0-9a-fA-F]{40}", value):
-        return jsonify({"message": "Invalid wallet address"}), 400
-
-    if setting in {"steam_api_key", "trade_link"}:
-        value = None if value == '' else encrypt(value)
-    else:
-        value = None if value == '' else value
-
-    if setting == "wallet_address":
-        user = get_user_by_user_id(user_id)
-        if value and value != user.wallet_address:
-            user.wallet_changed_at = naive_now()
-            notify(user_id, "Your payout wallet was changed. Payouts wait 72 hours. Not you? Open a case",
-                   "/settings")
+    value = None if value == '' else encrypt(value)
     success = update_user_settings(user_id, setting, value)
     return jsonify({"message": "Success" if success else "Failed."}), 200 if success else 500

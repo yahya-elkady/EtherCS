@@ -16,6 +16,8 @@ from ethercs.auth.decorators import login_required
 from ethercs.auth.queries import get_user_by_user_id
 from ethercs.catalog.queries import get_asset_data_by_id, get_asset_data_by_name
 from ethercs.errors import fail
+from ethercs.escrow.payments import payments
+from ethercs.escrow.routes import signature_for
 from ethercs.listings import search
 from ethercs.listings.prices import parse_price, suggested_price
 from ethercs.listings.queries import (
@@ -124,7 +126,10 @@ def list_item():
 def my_listings():
     user = get_user_by_user_id(session.get('user_id'))
     listings = build_listings_by_seller(user.id)
-    return render_template("my-listings.html", user=user, listings=listings)
+    on_chain = payments.on_chain()
+    for listing in listings or []:
+        listing['unsigned'] = on_chain and not signature_for(get_listing_by_id(listing['id']), user)
+    return render_template("my-listings.html", user=user, listings=listings, on_chain=on_chain)
 
 
 def listing_error(listing_id):

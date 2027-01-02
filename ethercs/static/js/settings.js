@@ -15,17 +15,3 @@ document.querySelectorAll(".setting-form").forEach((form) => {
     if (ok && input.type === "password") location.reload();
   });
 });
-
-document.getElementById("connect-wallet-button").addEventListener("click", async () => {
-  const shown = document.getElementById("wallet-address");
-  if (!window.ethereum) {
-    EtherCS.toast("No wallet found in this browser.");
-    return;
-  }
-  try {
-    const [address] = await window.ethereum.request({ method: "eth_requestAccounts" });
-    if (await save("wallet_address", address)) shown.textContent = address;
-  } catch {
-    EtherCS.toast("The wallet connection was refused.");
-  }
-});

@@ -12,6 +12,28 @@ sh install.sh
 docker run --rm -v "$PWD:/work" -w /work --entrypoint forge ghcr.io/foundry-rs/foundry:stable test
 ```
 
+## Test the site against a local chain
+
+```bash
+docker run --rm -p 127.0.0.1:8545:8545 --entrypoint anvil ghcr.io/foundry-rs/foundry:stable --host 0.0.0.0
+```
+
+After a `forge build`, in another terminal, the Python tests:
+
+```bash
+ANVIL_URL=http://127.0.0.1:8545 pytest tests/test_chain.py
+```
+
+And the wallet pages in a browser (the local chain's accounts stand in for a wallet):
+
+```bash
+DEMO_ANVIL=http://127.0.0.1:8545 python scripts/demo_server.py 3200
+```
+
+```bash
+node scripts/e2e-chain.mjs
+```
+
 ## Who can do what
 
 | Caller | Can | Cannot |

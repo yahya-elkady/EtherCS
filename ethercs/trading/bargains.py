@@ -14,6 +14,8 @@ OFFER_LIFETIME = timedelta(hours=24)
 
 def make(listing_id, buyer_id, amount):
     """None, or why the offer was refused."""
+    if payments.on_chain():
+        return "Offers are not available with on-chain payments yet"
     listing = db.session.get(Listing, listing_id)
     if not listing or listing.status != "Active" or listing.auction_ends_at or listing.seller_id == buyer_id:
         return "That listing does not take offers"

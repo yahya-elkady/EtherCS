@@ -53,3 +53,15 @@ jobs:
       - run: sh install.sh
       - run: forge fmt --check
       - run: forge test
+      - run: forge build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Checkout against a local chain
+        working-directory: .
+        run: |
+          pip install -r requirements-dev.txt
+          anvil > /dev/null &
+          sleep 3
+          ANVIL_URL=http://127.0.0.1:8545 pytest -q tests/test_chain.py

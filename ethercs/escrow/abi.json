@@ -1,0 +1,320 @@
+{
+ "escrow": [
+  {
+   "type": "function",
+   "name": "fund",
+   "inputs": [
+    {
+     "name": "orderId",
+     "type": "bytes32",
+     "internalType": "bytes32"
+    },
+    {
+     "name": "listing",
+     "type": "tuple",
+     "internalType": "struct IEtherCSEscrow.Listing",
+     "components": [
+      {
+       "name": "seller",
+       "type": "address",
+       "internalType": "address"
+      },
+      {
+       "name": "assetId",
+       "type": "uint64",
+       "internalType": "uint64"
+      },
+      {
+       "name": "price",
+       "type": "uint96",
+       "internalType": "uint96"
+      },
+      {
+       "name": "feeBps",
+       "type": "uint16",
+       "internalType": "uint16"
+      },
+      {
+       "name": "expiry",
+       "type": "uint64",
+       "internalType": "uint64"
+      },
+      {
+       "name": "nonce",
+       "type": "bytes32",
+       "internalType": "bytes32"
+      }
+     ]
+    },
+    {
+     "name": "sellerSig",
+     "type": "bytes",
+     "internalType": "bytes"
+    },
+    {
+     "name": "buyer",
+     "type": "address",
+     "internalType": "address"
+    },
+    {
+     "name": "usdcAuth",
+     "type": "bytes",
+     "internalType": "bytes"
+    }
+   ],
+   "outputs": [],
+   "stateMutability": "nonpayable"
+  },
+  {
+   "type": "function",
+   "name": "hashListing",
+   "inputs": [
+    {
+     "name": "listing",
+     "type": "tuple",
+     "internalType": "struct IEtherCSEscrow.Listing",
+     "components": [
+      {
+       "name": "seller",
+       "type": "address",
+       "internalType": "address"
+      },
+      {
+       "name": "assetId",
+       "type": "uint64",
+       "internalType": "uint64"
+      },
+      {
+       "name": "price",
+       "type": "uint96",
+       "internalType": "uint96"
+      },
+      {
+       "name": "feeBps",
+       "type": "uint16",
+       "internalType": "uint16"
+      },
+      {
+       "name": "expiry",
+       "type": "uint64",
+       "internalType": "uint64"
+      },
+      {
+       "name": "nonce",
+       "type": "bytes32",
+       "internalType": "bytes32"
+      }
+     ]
+    }
+   ],
+   "outputs": [
+    {
+     "name": "",
+     "type": "bytes32",
+     "internalType": "bytes32"
+    }
+   ],
+   "stateMutability": "view"
+  },
+  {
+   "type": "function",
+   "name": "markDelivered",
+   "inputs": [
+    {
+     "name": "orderId",
+     "type": "bytes32",
+     "internalType": "bytes32"
+    },
+    {
+     "name": "evidenceHash",
+     "type": "bytes32",
+     "internalType": "bytes32"
+    }
+   ],
+   "outputs": [],
+   "stateMutability": "nonpayable"
+  },
+  {
+   "type": "function",
+   "name": "orders",
+   "inputs": [
+    {
+     "name": "orderId",
+     "type": "bytes32",
+     "internalType": "bytes32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "buyer",
+     "type": "address",
+     "internalType": "address"
+    },
+    {
+     "name": "price",
+     "type": "uint96",
+     "internalType": "uint96"
+    },
+    {
+     "name": "seller",
+     "type": "address",
+     "internalType": "address"
+    },
+    {
+     "name": "feeBps",
+     "type": "uint16",
+     "internalType": "uint16"
+    },
+    {
+     "name": "state",
+     "type": "uint8",
+     "internalType": "enum EtherCSEscrow.State"
+    },
+    {
+     "name": "fundedAt",
+     "type": "uint64",
+     "internalType": "uint64"
+    },
+    {
+     "name": "releaseAfter",
+     "type": "uint64",
+     "internalType": "uint64"
+    },
+    {
+     "name": "frozenUntil",
+     "type": "uint64",
+     "internalType": "uint64"
+    }
+   ],
+   "stateMutability": "view"
+  },
+  {
+   "type": "function",
+   "name": "paymentNonce",
+   "inputs": [
+    {
+     "name": "orderId",
+     "type": "bytes32",
+     "internalType": "bytes32"
+    },
+    {
+     "name": "listingHash",
+     "type": "bytes32",
+     "internalType": "bytes32"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "",
+     "type": "bytes32",
+     "internalType": "bytes32"
+    }
+   ],
+   "stateMutability": "pure"
+  },
+  {
+   "type": "function",
+   "name": "refund",
+   "inputs": [
+    {
+     "name": "orderId",
+     "type": "bytes32",
+     "internalType": "bytes32"
+    },
+    {
+     "name": "evidenceHash",
+     "type": "bytes32",
+     "internalType": "bytes32"
+    }
+   ],
+   "outputs": [],
+   "stateMutability": "nonpayable"
+  },
+  {
+   "type": "function",
+   "name": "release",
+   "inputs": [
+    {
+     "name": "orderId",
+     "type": "bytes32",
+     "internalType": "bytes32"
+    }
+   ],
+   "outputs": [],
+   "stateMutability": "nonpayable"
+  },
+  {
+   "type": "function",
+   "name": "totalClaimable",
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "",
+     "type": "uint256",
+     "internalType": "uint256"
+    }
+   ],
+   "stateMutability": "view"
+  },
+  {
+   "type": "function",
+   "name": "totalOpen",
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "",
+     "type": "uint256",
+     "internalType": "uint256"
+    }
+   ],
+   "stateMutability": "view"
+  }
+ ],
+ "usdc": [
+  {
+   "type": "function",
+   "name": "balanceOf",
+   "inputs": [
+    {
+     "name": "account",
+     "type": "address",
+     "internalType": "address"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "",
+     "type": "uint256",
+     "internalType": "uint256"
+    }
+   ],
+   "stateMutability": "view"
+  },
+  {
+   "type": "function",
+   "name": "name",
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "",
+     "type": "string",
+     "internalType": "string"
+    }
+   ],
+   "stateMutability": "view"
+  },
+  {
+   "type": "function",
+   "name": "version",
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "",
+     "type": "string",
+     "internalType": "string"
+    }
+   ],
+   "stateMutability": "pure"
+  }
+ ]
+}

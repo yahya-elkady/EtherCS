@@ -12,7 +12,7 @@ os.environ.update(
     DB_URI="sqlite://", SECRET_KEY="test", FERNET_KEY=Fernet.generate_key().decode(),
     STEAM_API_KEY="test", ALLOW_MOCK_PAYMENTS="", BASE_URL="http://ethercs.com:3000", APP_ENV="test",
     REDIS_URL="", DEVELOPER_IDS="1", LOG_FILE="-",
-    PRIVATE_KEY="0x" + "11" * 32, INFURA_URL="http://127.0.0.1:1", CONTRACT_ADDRESS="", CHAIN_ID="")
+    PAYMENT_BACKEND="", CHAIN_ID="", CHAIN_RPC_URL="", CHAIN_VERIFIER_KEY="")
 logging.basicConfig(handlers=[logging.NullHandler()]) # keep test output out of logs/app.log
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

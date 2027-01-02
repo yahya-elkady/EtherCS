@@ -22,6 +22,9 @@
           {% else %}<label class="check small"><input type="checkbox" name="listing_id" value="{{ listing.id }}" form="bulk" aria-label="Tick {{ listing.market_name }}">Tick</label>{% endif %}
         </div>
         <div class="actions">
+          {% if listing.unsigned %}
+          <button class="btn btn-primary sign-listing-btn" type="button" data-id="{{ listing.id }}">Sign to make it buyable</button>
+          {% endif %}
           {% if not listing.auction_ends_at %}
           <form class="row" method="post" action="{{ url_for('listings.my_listings_edit') }}">
             {{ csrf() }}<input type="hidden" name="listing_id" value="{{ listing.id }}">
@@ -29,7 +32,7 @@
             <button class="btn" type="submit">Change price</button>
           </form>
           {% endif %}
-          {% if not listing.auction_ends_at %}
+          {% if not listing.auction_ends_at and not on_chain %}
           <form class="row" method="post" action="{{ url_for('trading.start_auction') }}" data-confirm="Auction it? You cannot withdraw once someone bids.">
             {{ csrf() }}<input type="hidden" name="listing_id" value="{{ listing.id }}">
             <select name="hours" aria-label="Auction length"><option value="24">1 day</option><option value="72">3 days</option><option value="168">7 days</option></select>
@@ -47,4 +50,7 @@
 {% else %}
   {{ empty_state("No active listings", "Items stay in your Steam inventory until they sell.", url_for('listings.inventory'), "Sell an item") }}
 {% endif %}
+{% endblock %}
+{% block scripts %}
+  {% if on_chain %}<script src="{{ url_for('static', filename='js/wallet.js') }}"></script>{% endif %}
 {% endblock %}

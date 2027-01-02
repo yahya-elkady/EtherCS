@@ -36,7 +36,7 @@
     <div class="panel">
       <h2>Money</h2>
       {% if selling %}<p>You receive <span class="num">${{ receives }}</span> after the fee when the sale completes.</p>{% endif %}
-      <p class="small muted">Simulated payment. The escrow contract link will appear here once payments are on chain.</p>
+      <p class="small muted">{{ "Held in the escrow contract on a test network." if on_chain else "Simulated payment. The escrow contract link will appear here once payments are on chain." }}</p>
     </div>
   </div>
   <div class="panel">
@@ -56,4 +56,5 @@
 {% block scripts %}
   <script src="{{ url_for('static', filename='js/extension.js') }}"></script>
   <script src="{{ url_for('static', filename='js/orders.js') }}"></script>
+  {% if on_chain %}<script src="{{ url_for('static', filename='js/wallet.js') }}"></script>{% endif %}
 {% endblock %}

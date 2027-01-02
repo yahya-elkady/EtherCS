@@ -139,7 +139,39 @@ def build():
         return service.get_order(order_id).status
 
     _pretend_steam()
+    if os.environ.get("DEMO_ANVIL"):
+        _use_local_chain(app, os.environ["DEMO_ANVIL"])
     return app
+
+
+def _use_local_chain(app, url):
+    """Deploys a test token and the escrow to a local chain, and pays through them from then on."""
+    import json
+
+    from eth_account import Account
+    from web3 import Web3
+
+    w3 = Web3(Web3.HTTPProvider(url))
+    assert w3.eth.chain_id == 31337, "a local test chain only"
+    admin = w3.eth.accounts[0]
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def deploy(name, *args):
+        with open(os.path.join(root, "contracts", "out", f"{name}.sol", f"{name}.json")) as f:
+            built = json.load(f)
+        contract = w3.eth.contract(abi=built["abi"], bytecode=built["bytecode"]["object"])
+        receipt = w3.eth.wait_for_transaction_receipt(contract.constructor(*args).transact({"from": admin}))
+        return w3.eth.contract(address=receipt["contractAddress"], abi=built["abi"])
+
+    verifier = Account.create()
+    w3.provider.make_request("anvil_setBalance", [verifier.address, hex(10**20)])
+    usdc = deploy("TestUSDC")
+    escrow = deploy("EtherCSEscrow", usdc.address, admin, verifier.address, Account.create().address, 150)
+    # the buyer is the local chain's fourth account
+    w3.eth.wait_for_transaction_receipt(
+        usdc.functions.mint(w3.eth.accounts[3], 10_000 * 10**6).transact({"from": admin}))
+    app.config.update(PAYMENT_BACKEND="chain", CHAIN_ID=31337, CHAIN_RPC_URL=url, ESCROW_ADDRESS=escrow.address,
+                      USDC_ADDRESS=usdc.address, CHAIN_VERIFIER_KEY=verifier.key.hex(), CHAIN_BLOCK="latest")
 
 
 def _wear(value):
@@ -149,6 +181,7 @@ def _wear(value):
 
 def _pretend_steam():
     """Every offer is the right one and accepted; the trade is complete; the buyer holds the item."""
+    from ethercs.escrow import routes as escrow_routes
     from ethercs.listings import routes as listing_routes
 
     def inventory(steam_id):
@@ -189,6 +222,7 @@ def _pretend_steam():
     listing_routes.parse_and_sort_inventory = parse_with_art
     offers.fetch_trade_info, offers.fetch_trade_status = offer_for, trade_for
     service.fetch_inventory = lambda steam_id: None
+    escrow_routes.fetch_inventory = lambda steam_id: None
 
 
 if __name__ == "__main__":

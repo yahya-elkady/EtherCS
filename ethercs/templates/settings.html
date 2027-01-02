@@ -22,7 +22,7 @@
 </div>
 <div class="panel">
   <h2>Wallet</h2>
-  <p class="small muted">Not used yet. It will receive payouts when payments move on chain.</p>
+  <p class="small muted">Linked by signing a message, which costs nothing. It pays for purchases and receives payouts once payments are on chain.</p>
   <button class="btn" type="button" id="connect-wallet-button">Connect wallet</button>
   <p class="small num" id="wallet-address">{{ user.wallet_address or '' }}</p>
 </div>
@@ -51,4 +51,5 @@
 {% endblock %}
 {% block scripts %}
   <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/wallet.js') }}"></script>
 {% endblock %}

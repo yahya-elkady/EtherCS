@@ -19,7 +19,7 @@ const EtherCS = (() => {
         ...(body && { body: JSON.stringify(body) }),
       });
       const data = await res.json().catch(() => ({}));
-      return { ok: res.ok, message: data.message || (res.ok ? "" : "Something went wrong.") };
+      return { ok: res.ok, data, message: data.message || (res.ok ? "" : "Something went wrong.") };
     } catch {
       return { ok: false, message: "No connection. Check your internet and try again." };
     }
@@ -79,7 +79,7 @@ document.querySelectorAll(".buy-button").forEach((button) => {
     EtherCS.busy(button, true);
     const result = await EtherCS.post("/api/buy-listing", { listing_id: Number(button.dataset.listingId) });
     if (result.ok) {
-      location.href = "/my-purchases";
+      location.href = result.data.pay_url || "/my-purchases";
       return;
     }
     EtherCS.toast(result.message);

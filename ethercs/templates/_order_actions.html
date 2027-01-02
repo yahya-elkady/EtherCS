@@ -25,7 +25,10 @@
     <span class="small muted">You are paid after Steam's protection period, about 8 days after delivery.</span>
   {% endif %}
 {% else %}
-  {% if order.status == "OfferSent" %}
+  {% if order.status == "AwaitingPayment" and on_chain %}
+    <button class="btn btn-primary pay-btn" type="button" data-id="{{ order.order_id }}">Pay with your wallet</button>
+    <span class="small muted">One signature. No gas, and you can close the page afterwards.</span>
+  {% elif order.status == "OfferSent" %}
     <a class="btn btn-primary" href="https://steamcommunity.com/tradeoffer/{{ order.trade_offer_id }}/" target="_blank" rel="noopener">Open the trade offer</a>
     <span class="small muted">Accept it only if it gives you this item and asks for nothing.</span>
   {% elif order.status == "InProtection" %}
