@@ -29,6 +29,17 @@ class Deployment(AppTestCase):
             status = client.post("/api/buy-listing", json={}, headers=headers).status_code
             self.assertEqual(status, expected, trust)
 
+    def test_launch_caps(self):
+        def buy():
+            return self.post(self.buyer, "/api/buy-listing", json={"listing_id": 1})
+
+        with patch.dict(self.app.config, {"ORDER_LIMIT": 99}):
+            self.assertEqual(buy().status_code, 409)
+        with patch.dict(self.app.config, {"HELD_LIMIT": 99}):
+            self.assertEqual(buy().status_code, 409)
+        with patch.dict(self.app.config, {"ORDER_LIMIT": 100, "HELD_LIMIT": 100}):
+            self.assertEqual(buy().status_code, 200)
+
     def test_error_reports_carry_no_secrets(self):
         event = monitoring.scrub({"request": {"url": "https://x/confirm-email/secret", "cookies": {"session": "a"},
                                               "headers": {"Authorization": "b"}, "query_string": "c", "data": "d"}})

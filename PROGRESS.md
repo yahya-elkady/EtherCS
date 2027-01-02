@@ -222,6 +222,12 @@ The 16 tests in `tests/test_section4_bugs.py` were also run on the old code (`50
 
 **Needs you:** deploy to Amoy (`contracts/README.md`), a test RPC address and a funded test key; then try a real wallet. Old `PRIVATE_KEY` and `INFURA_URL` lines in `.env` are no longer used.
 
+## Step 12: launch preparation (31 December 2026), branch `step-12-launch`
+
+**Changed:** caps on one order and on total money held (`ORDER_LIMIT`, `HELD_LIMIT`; production defaults 50 and 2000), and `docs/launch/`: gates, questions for a lawyer, audit scope, recovery runbook.
+
+**Not met, and cannot be by me:** legal advice, an independent audit, the testnet and beta gates, a rehearsed recovery plan.
+
 ## Questions for you
 
 1. **Steam API key setting.** Step 1 says to delete it because nothing used it. The server now uses it to verify offers, so I kept it. My suggestion: delete it in Step 6, when the extension-based check replaces it. Is that all right, or should it go now (sales then cannot settle until Step 6)?

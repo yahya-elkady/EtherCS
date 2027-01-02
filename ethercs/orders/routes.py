@@ -8,8 +8,8 @@ from ethercs.escrow.payments import payments
 from ethercs.escrow.routes import signature_for
 from ethercs.listings.queries import get_listing_by_id
 from ethercs.models import Case
+from ethercs.orders import limits, service
 from ethercs.orders import machine as m
-from ethercs.orders import service
 from ethercs.orders.queries import (
     build_trade_payload,
     extension_status,
@@ -88,6 +88,9 @@ def buy_listing():
     if not get_user_by_user_id(buyer_id).trade_link:
         return jsonify(success=False, message="Save your trade link in Settings first"), 400
 
+    too_much = limits.refusal(listing.price)
+    if too_much:
+        return jsonify(success=False, message=too_much), 409
     if payments.on_chain():
         seller = get_user_by_user_id(listing.seller_id)
         if not get_user_by_user_id(buyer_id).wallet_address:

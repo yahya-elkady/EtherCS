@@ -13,6 +13,7 @@ from ethercs.crypto import decrypt
 from ethercs.escrow.payments import payments
 from ethercs.listings.queries import get_listing_by_id
 from ethercs.models import Listing, Order, Sale, db, naive_now
+from ethercs.orders import limits
 from ethercs.orders import machine as m
 from ethercs.orders.offers import read_offer, read_trade
 from ethercs.steam.client import fetch_inventory
@@ -39,6 +40,11 @@ def place_order(listing_id, buyer_id, amount=None, reference=None):
     `amount` is an agreed price other than the asking price. `reference` is a payment already
     held, for an auction's winning bid, the only way an auction listing is sold.
     """
+    if reference is None:  # an auction's money was checked when it was bid
+        price = amount if amount is not None else db.session.query(Listing.price).filter_by(id=listing_id).scalar()
+        if price is not None and limits.refusal(price):
+            return "unavailable", None
+
     # The conditional update lets only one of two simultaneous buyers succeed
     query = Listing.query.filter(Listing.id == listing_id, Listing.status == "Active", Listing.seller_id != buyer_id)
     if reference is None:

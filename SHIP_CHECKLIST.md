@@ -31,3 +31,7 @@ simulated money. That is not the same as working with real Steam and real money.
 - [ ] Test on real phones, and with a screen reader.
 - [ ] Confirm the numbers: 1.5% fee, strike limits, 72-hour wallet delay.
 - [ ] Load test and an outside security review. Neither has been done.
+
+## Launch documents
+[Gates](docs/launch/GATES.md), [questions for a lawyer](docs/launch/LEGAL_QUESTIONS.md),
+[audit scope](docs/launch/AUDIT.md), [recovery runbook](docs/launch/RUNBOOK.md) (not rehearsed).
